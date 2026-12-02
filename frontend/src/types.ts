@@ -15,9 +15,6 @@ export interface ProjectCounts {
   factory_prints: number
   custom_prints: number
   total_prints: number
-  factory_vinyls: number
-  custom_vinyls: number
-  total_vinyls_to_write: number
 }
 
 export interface MemorySummary {
@@ -166,8 +163,6 @@ export interface CustomSong {
   label_mode: 'preset' | 'parametric' | 'cover_art'
   label_preset_slug: string | null
   label_config: LabelConfig
-  write_vinyl: boolean
-  vinyl_copies: number
   print_checked: boolean
   print_copies: number
   updated_ts: number
@@ -203,8 +198,6 @@ export interface BuildInfo {
 export interface FactoryPrintSelection {
   print_checked: boolean
   print_copies: number
-  write_vinyl: boolean
-  vinyl_copies: number
 }
 
 export interface ProjectFull {
@@ -252,7 +245,6 @@ export interface AdminProjectItem {
   notes: string
   custom_song_count: number
   touches_memory_chip: boolean
-  total_vinyls_to_write: number
   total_prints: number
   memory_percent: number
   latest_build: {

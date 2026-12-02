@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { CheckCircle2, Cpu, Download, Terminal, Usb } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Cpu, Download, Lock, Terminal, Usb } from 'lucide-react'
 import { apiFetch, apiFetchBytes, formatBytes } from '../api'
 import { useI18n } from '../i18n/I18nContext'
 import { flashPatchToFlipperWebSerial, isWebSerialSupported } from '../services/flipperWebSerial'
@@ -10,6 +10,8 @@ interface FlipperFlashModalProps {
   open: boolean
   projectId: number
   projectName: string
+  factoryRomAvailable?: boolean
+  onOpenChipBackup?: () => void
   build: {
     id: number
     chip_size_mb: number
@@ -26,6 +28,8 @@ export const FlipperFlashModal: React.FC<FlipperFlashModalProps> = ({
   open,
   projectId,
   projectName,
+  factoryRomAvailable = true,
+  onOpenChipBackup,
   build,
   onClose,
   onMarkedFlashed,
@@ -43,6 +47,15 @@ export const FlipperFlashModal: React.FC<FlipperFlashModalProps> = ({
   const supported = isWebSerialSupported()
 
   const startFlash = async () => {
+    if (!factoryRomAvailable) {
+      setError(
+        t(
+          'Chip backup required: upload your stock 8 MB memory chip backup in Admin → Chip Backup before flashing or erasing the chip.',
+          'Sauvegarde de la puce requise : téléversez la sauvegarde 8 Mo dans Admin → Sauvegarde puce avant de flasher ou effacer la puce.'
+        )
+      )
+      return
+    }
     setFlashing(true)
     setDone(false)
     setError('')
@@ -126,6 +139,43 @@ export const FlipperFlashModal: React.FC<FlipperFlashModalProps> = ({
       maxWidthClass="w-[min(94vw,720px)]"
     >
       <div className="space-y-4">
+        {!factoryRomAvailable && (
+          <div
+            role="alert"
+            className="p-4 rounded-xl bg-red-500/10 border border-red-500/35 text-red-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <div className="font-semibold text-red-100">
+                  {t(
+                    'Flipper Zero flashing is locked until a chip backup is uploaded',
+                    'Le flash Flipper Zero est verrouillé tant que la sauvegarde de la puce n’est pas téléversée'
+                  )}
+                </div>
+                <p className="text-red-200/90">
+                  {t(
+                    'To protect your player, erasing or flashing the SPI memory chip is disabled until your stock 8 MB chip backup (u2_dump_original.bin) is saved in Admin → Chip Backup.',
+                    'Pour protéger votre lecteur, effacer ou flasher la puce mémoire SPI est désactivé tant que la sauvegarde 8 Mo d’origine (u2_dump_original.bin) n’est pas enregistrée dans Admin → Sauvegarde puce.'
+                  )}
+                </p>
+              </div>
+            </div>
+            {onOpenChipBackup && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose()
+                  onOpenChipBackup()
+                }}
+                className="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-xs shrink-0 cursor-pointer"
+              >
+                {t('Open Chip Backup', 'Ouvrir Sauvegarde puce')}
+              </button>
+            )}
+          </div>
+        )}
+
         {!supported ? (
           <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs space-y-2">
             <div className="font-semibold">
@@ -168,13 +218,23 @@ export const FlipperFlashModal: React.FC<FlipperFlashModalProps> = ({
               <button
                 type="button"
                 onClick={startFlash}
-                disabled={flashing}
-                className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-950 font-semibold text-xs inline-flex items-center gap-2 cursor-pointer"
+                disabled={flashing || !factoryRomAvailable}
+                title={
+                  !factoryRomAvailable
+                    ? t(
+                        'Upload your stock 8 MB chip backup first to unlock Flipper flashing',
+                        'Téléversez d’abord la sauvegarde 8 Mo de la puce pour déverrouiller le flash Flipper'
+                      )
+                    : undefined
+                }
+                className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-950 font-semibold text-xs inline-flex items-center gap-2 cursor-pointer"
               >
-                <Usb className="w-4 h-4" />
-                {flashing
-                  ? t('Transferring...', 'Transfert en cours...')
-                  : t('Connect Flipper & send', 'Connecter le Flipper & envoyer')}
+                {!factoryRomAvailable ? <Lock className="w-4 h-4" /> : <Usb className="w-4 h-4" />}
+                {!factoryRomAvailable
+                  ? t('Backup required to flash', 'Sauvegarde requise')
+                  : flashing
+                    ? t('Transferring...', 'Transfert en cours...')
+                    : t('Connect Flipper & send', 'Connecter le Flipper & envoyer')}
               </button>
             </div>
 

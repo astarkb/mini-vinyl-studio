@@ -458,7 +458,7 @@ def encode_to_tritan_and_preview(
     # Bit-exact round-trip verification
     _rt_mp3, rt_info = tc.decode_tritan_to_mp3(tritan_bytes)
     if not rt_info["eof_clean"] or rt_info["frames"] != stats["frames"]:
-        raise RuntimeError(f"Échec de vérification Tritan : {rt_info}")
+        raise RuntimeError(f"Encoded audio verification failed: {rt_info}")
 
     trd_out_path.write_bytes(tritan_bytes)
     # Render browser-playable MP3 of the exact decoded Tritan audio!

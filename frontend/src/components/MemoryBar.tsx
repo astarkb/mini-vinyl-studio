@@ -54,7 +54,7 @@ export const MemoryBar: React.FC<MemoryBarProps> = ({
             }`}
           >
             <Cpu className="w-3.5 h-3.5" />
-            {t('16 MB (W25Q128)', '16 Mo (W25Q128)')}
+            {t('16 MB', '16 Mo')}
           </button>
         </div>
 

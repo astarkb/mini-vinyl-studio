@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { CheckCircle2, Cpu, Download, Hammer, PackageCheck, Save, Tag, Usb } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Cpu, Download, Hammer, HardDriveUpload, Lock, PackageCheck, Save, Tag, Usb } from 'lucide-react'
 import { apiFetch, formatBytes } from '../api'
 import { useI18n } from '../i18n/I18nContext'
 import type { BuildInfo, ProjectFull, User } from '../types'
@@ -9,9 +9,15 @@ interface RomExportPanelProps {
   project: ProjectFull
   user: User
   onProjectUpdated: (proj: ProjectFull) => void
+  onOpenChipBackup?: () => void
 }
 
-export const RomExportPanel: React.FC<RomExportPanelProps> = ({ project, user, onProjectUpdated }) => {
+export const RomExportPanel: React.FC<RomExportPanelProps> = ({
+  project,
+  user,
+  onProjectUpdated,
+  onOpenChipBackup,
+}) => {
   const { t } = useI18n()
   const [baseline, setBaseline] = useState<'auto' | 'factory_8mb' | 'blank_chip' | 'previous_build'>('auto')
   const [notes, setNotes] = useState(project.notes || '')
@@ -76,9 +82,49 @@ export const RomExportPanel: React.FC<RomExportPanelProps> = ({ project, user, o
   }
 
   const counts = project.counts
+  const hasChipBackup = project.memory.factory_rom_available
 
   return (
     <div className="space-y-6">
+      {!hasChipBackup && (
+        <div
+          role="alert"
+          className="rounded-2xl bg-amber-500/10 border border-amber-500/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+        >
+          <div className="flex items-start gap-2.5 text-amber-200">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <div className="font-semibold text-amber-100">
+                {t(
+                  'No stock 8 MB memory chip backup uploaded yet',
+                  "Aucune sauvegarde 8 Mo de la puce mémoire d'origine n'a encore été téléversée"
+                )}
+              </div>
+              <p className="text-amber-200/90">
+                {t(
+                  'Building a ROM requires your stock 8 MB SPI dump (u2_dump_original.bin). Flashing or erasing the chip with Flipper Zero is disabled until a chip backup is uploaded.',
+                  "La génération d'une ROM nécessite votre dump SPI 8 Mo d'origine (u2_dump_original.bin). Le flash et l'effacement de la puce via Flipper Zero sont désactivés tant qu'une sauvegarde de la puce n'est pas téléversée."
+                )}
+              </p>
+            </div>
+          </div>
+          {user.role === 'admin' && onOpenChipBackup ? (
+            <button
+              type="button"
+              onClick={onOpenChipBackup}
+              className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <HardDriveUpload className="w-4 h-4" />
+              {t('Upload chip backup', 'Téléverser la sauvegarde')}
+            </button>
+          ) : (
+            <span className="text-[11px] text-amber-300/90 shrink-0">
+              {t('Ask an Admin to upload it in Admin → Chip Backup.', 'Demandez à un administrateur de le téléverser dans Admin → Sauvegarde puce.')}
+            </span>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Build Controls */}
         <div className="lg:col-span-2 rounded-2xl bg-[#15171c] border border-zinc-800 p-5 space-y-5">
@@ -206,10 +252,6 @@ export const RomExportPanel: React.FC<RomExportPanelProps> = ({ project, user, o
                 </div>
               )}
               <div className="flex items-center justify-between gap-2">
-                <span className="text-zinc-400">{t('Vinyls to write (NFC)', 'Vinyles à écrire (NFC)')}</span>
-                <span className="text-zinc-200 font-medium">{counts.total_vinyls_to_write}</span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
                 <span className="text-zinc-400">{t('Sleeves & stickers to print', 'Pochettes & collants à imprimer')}</span>
                 <span className="text-zinc-200 font-medium">{counts.total_prints}</span>
               </div>
@@ -305,10 +347,26 @@ export const RomExportPanel: React.FC<RomExportPanelProps> = ({ project, user, o
                   {user.can_flash_flipper && (
                     <button
                       type="button"
+                      disabled={!hasChipBackup}
                       onClick={() => setFlashBuild(b)}
-                      className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                      title={
+                        !hasChipBackup
+                          ? t(
+                              'Upload your stock 8 MB chip backup in Admin → Chip Backup before flashing or erasing the chip',
+                              "Téléversez votre sauvegarde 8 Mo dans Admin → Sauvegarde puce avant de flasher ou effacer la puce"
+                            )
+                          : undefined
+                      }
+                      className={`px-3.5 py-1.5 rounded-lg font-semibold text-xs inline-flex items-center gap-1.5 ${
+                        hasChipBackup
+                          ? 'bg-amber-500 hover:bg-amber-400 text-zinc-950 cursor-pointer'
+                          : 'bg-zinc-800 text-zinc-500 border border-zinc-700 cursor-not-allowed'
+                      }`}
                     >
-                      <Usb className="w-3.5 h-3.5" /> {t('Flash Flipper', 'Flasher Flipper')}
+                      {hasChipBackup ? <Usb className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                      {hasChipBackup
+                        ? t('Flash Flipper', 'Flasher Flipper')
+                        : t('Backup required', 'Sauvegarde requise')}
                     </button>
                   )}
                 </div>
@@ -322,6 +380,8 @@ export const RomExportPanel: React.FC<RomExportPanelProps> = ({ project, user, o
         open={Boolean(flashBuild)}
         projectId={project.id}
         projectName={project.name}
+        factoryRomAvailable={hasChipBackup}
+        onOpenChipBackup={user.role === 'admin' ? onOpenChipBackup : undefined}
         build={flashBuild}
         onClose={() => setFlashBuild(null)}
         onMarkedFlashed={(updated) => {

@@ -389,7 +389,7 @@ export const FactoryOverridesStudio: React.FC<FactoryOverridesStudioProps> = ({ 
       )
       onUpdated()
     } catch (e: any) {
-      setErr(e?.message || t('Tritan encoding error', "Erreur d'encodage Tritan"))
+      setErr(e?.message || t('Audio encoding error', "Erreur d'encodage audio"))
     } finally {
       setEncoding(false)
     }
@@ -642,8 +642,8 @@ export const FactoryOverridesStudio: React.FC<FactoryOverridesStudioProps> = ({ 
             <div className="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
               <Disc3 className="w-4 h-4 text-amber-400" />
               {t(
-                `Version B — Installed ${variantLabel(selectedVariant)} (Tritan output)`,
-                `Version B — ${variantLabel(selectedVariant)} installée (rendu Tritan)`
+                `Version B — Installed ${variantLabel(selectedVariant)} (encoded output)`,
+                `Version B — ${variantLabel(selectedVariant)} installée (rendu encodé)`
               )}
             </div>
             {activeVariantInfo?.available && (
@@ -911,7 +911,7 @@ export const FactoryOverridesStudio: React.FC<FactoryOverridesStudioProps> = ({ 
             >
               <RefreshCw className={`w-4 h-4 ${encoding ? 'animate-spin' : ''}`} />
               {encoding
-                ? t('Encoding Tritan...', 'Encodage Tritan en cours...')
+                ? t('Encoding...', 'Encodage en cours...')
                 : t(
                     `Encode & install (#${String(selectedSong.song_number).padStart(2, '0')} — ${variantLabel(selectedVariant)})`,
                     `Encoder & installer (#${String(selectedSong.song_number).padStart(2, '0')} — ${variantLabel(selectedVariant)})`

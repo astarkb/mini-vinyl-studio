@@ -18,6 +18,7 @@ from ..config import (
     MAX_IMAGE_UPLOAD_BYTES,
     PRINTABLES_OUT_DIR,
     USERS_DATA_DIR,
+    find_factory_rom_path,
     find_flipper_fap_path,
     resolve_data_path,
     safe_rel_path,
@@ -63,18 +64,18 @@ router = APIRouter(prefix="/api", tags=["projects"])
 
 
 def normalize_factory_selection(entry: dict) -> dict:
-    """Support both legacy {checked, copies} and new {print_checked, print_copies, write_vinyl, vinyl_copies}."""
+    """Normalize factory print selection ({print_checked, print_copies}), supporting legacy keys."""
     if not isinstance(entry, dict):
-        return {"print_checked": False, "print_copies": 1, "write_vinyl": False, "vinyl_copies": 1}
+        return {"print_checked": False, "print_copies": 1}
     print_checked = bool(entry.get("print_checked", entry.get("checked", False)))
-    print_copies = max(1, int(entry.get("print_copies", entry.get("copies", 1)) or 1))
-    write_vinyl = bool(entry.get("write_vinyl", False))
-    vinyl_copies = max(1, int(entry.get("vinyl_copies", 1) or 1))
+    try:
+        raw_copies = int(entry.get("print_copies", entry.get("copies", 1)) or 1)
+    except (TypeError, ValueError):
+        raw_copies = 1
+    print_copies = max(1, min(30, raw_copies))
     return {
         "print_checked": print_checked,
         "print_copies": print_copies,
-        "write_vinyl": write_vinyl,
-        "vinyl_copies": vinyl_copies,
     }
 
 
@@ -92,21 +93,15 @@ def compute_project_counts(project: Project) -> dict:
         fp = {}
 
     factory_prints = 0
-    factory_vinyls = 0
     for _k, raw_entry in fp.items():
         norm = normalize_factory_selection(raw_entry)
         if norm["print_checked"]:
             factory_prints += norm["print_copies"]
-        if norm["write_vinyl"]:
-            factory_vinyls += norm["vinyl_copies"]
 
     custom_prints = 0
-    custom_vinyls = 0
     for cs in project.custom_songs:
         if cs.print_checked:
             custom_prints += max(1, int(cs.print_copies or 1))
-        if cs.write_vinyl:
-            custom_vinyls += max(1, int(cs.vinyl_copies or 1))
 
     return {
         "touches_memory_chip": touches_memory_chip,
@@ -115,9 +110,6 @@ def compute_project_counts(project: Project) -> dict:
         "factory_prints": factory_prints,
         "custom_prints": custom_prints,
         "total_prints": factory_prints + custom_prints,
-        "factory_vinyls": factory_vinyls,
-        "custom_vinyls": custom_vinyls,
-        "total_vinyls_to_write": factory_vinyls + custom_vinyls,
     }
 
 
@@ -151,8 +143,6 @@ class CustomSongUpdateBody(BaseModel):
     bitrate_kbps: int | None = None
     auto_normalize: bool | None = None
     gain_db: float | None = None
-    write_vinyl: bool | None = None
-    vinyl_copies: int | None = None
     print_checked: bool | None = None
     print_copies: int | None = None
     auto_back: bool | None = None
@@ -247,8 +237,6 @@ def _custom_song_dto(cs: CustomSong) -> dict:
         "label_mode": cs.label_mode,
         "label_preset_slug": cs.label_preset_slug,
         "label_config": lcfg,
-        "write_vinyl": cs.write_vinyl,
-        "vinyl_copies": cs.vinyl_copies,
         "print_checked": cs.print_checked,
         "print_copies": cs.print_copies,
         "updated_ts": int(cs.updated_at.timestamp()) if cs.updated_at else 0,
@@ -394,7 +382,12 @@ def update_project(
     if body.notes is not None:
         proj.notes = body.notes
     if body.factory_prints is not None:
-        proj.factory_prints_json = json.dumps(body.factory_prints)
+        cleaned_fp = {
+            str(k): normalize_factory_selection(v)
+            for k, v in body.factory_prints.items()
+            if str(k).isdigit()
+        }
+        proj.factory_prints_json = json.dumps(cleaned_fp)
     if body.avery_start_cell is not None:
         proj.avery_start_cell = max(0, min(29, int(body.avery_start_cell)))
     if body.avery_spares is not None:
@@ -646,10 +639,6 @@ def update_custom_song(
     if audio_changed:
         cs.encode_dirty = True
 
-    if body.write_vinyl is not None:
-        cs.write_vinyl = body.write_vinyl
-    if body.vinyl_copies is not None:
-        cs.vinyl_copies = max(1, min(30, int(body.vinyl_copies)))
     if body.print_checked is not None:
         cs.print_checked = body.print_checked
     if body.print_copies is not None:
@@ -760,7 +749,7 @@ def encode_custom_song_endpoint(
             gain_db=cs.gain_db,
         )
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Erreur d'encodage Tritan : {exc}")
+        raise HTTPException(status_code=500, detail=f"Audio encoding error: {exc}")
 
     cs.trd_path = safe_rel_path(trd_out)
     cs.preview_mp3_path = safe_rel_path(prev_out)
@@ -998,25 +987,23 @@ def download_build_artifact(
             raw_fp = json.loads(proj.factory_prints_json or "{}")
         except Exception:
             raw_fp = {}
-        wanted_factory = {
-            int(k): normalize_factory_selection(v)["vinyl_copies"]
+        checked_factory = {
+            int(k)
             for k, v in raw_fp.items()
-            if str(k).isdigit() and normalize_factory_selection(v)["write_vinyl"]
+            if str(k).isdigit() and normalize_factory_selection(v)["print_checked"]
         }
-        wanted_custom = {46 + cs.position: cs.vinyl_copies for cs in proj.custom_songs if cs.write_vinyl}
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-            lines = [f"# Liste NFC — {proj.name} (Build #{b.id}, {b.chip_size_mb} Mo)\n"]
+            lines = [f"# NFC List — {proj.name} (Build #{b.id}, {b.chip_size_mb} MB)\n"]
             for t in manifest.get("tracks", []):
                 snum = int(t["song_number"])
-                if snum in wanted_factory or snum in wanted_custom or t.get("is_custom"):
-                    qty = wanted_factory.get(snum, wanted_custom.get(snum, 1))
+                if t.get("is_custom") or t.get("override_variant") or snum in checked_factory:
                     fname = f"{snum:02d}_{t['artist']}_{t['title']}"
                     fname = "".join(c if c.isalnum() or c in "-_" else "_" for c in fname)[:60]
                     zf.writestr(f"{fname}.nfc", generate_nfc_content(snum))
-                    tag = "Perso" if t.get("is_custom") else "Usine"
-                    lines.append(f"#{snum:02d} (0x{snum:02X}) [{tag}, {qty}x] — {t['artist']} - {t['title']}\n")
-            zf.writestr("LISTE_NFC.txt", "".join(lines))
+                    tag = "Custom" if t.get("is_custom") else "Factory"
+                    lines.append(f"#{snum:02d} (0x{snum:02X}) [{tag}] — {t['artist']} - {t['title']}\n")
+            zf.writestr("NFC_LIST.txt", "".join(lines))
         buf.seek(0)
         return StreamingResponse(
             buf,
@@ -1129,7 +1116,12 @@ def generate_project_sleeves(
     out_pdf = PRINTABLES_OUT_DIR / f"project_{proj.id}_sleeves.pdf"
     generate_sleeves_pdf_for_specs(specs, out_pdf, batch_title=f"Pochettes — {proj.name}")
     safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in proj.name).strip("_") or f"projet_{proj.id}"
-    return FileResponse(out_pdf, media_type="application/pdf", filename=f"{safe_name}_pochettes.pdf")
+    return FileResponse(
+        out_pdf,
+        media_type="application/pdf",
+        filename=f"{safe_name}_pochettes.pdf",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get("/projects/{project_id}/printables/labels.pdf")
@@ -1156,11 +1148,21 @@ def generate_project_labels(
         debug_grid=debug_grid,
     )
     safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in proj.name).strip("_") or f"projet_{proj.id}"
-    return FileResponse(out_pdf, media_type="application/pdf", filename=f"{safe_name}_etiquettes_avery5160.pdf")
+    return FileResponse(
+        out_pdf,
+        media_type="application/pdf",
+        filename=f"{safe_name}_etiquettes_avery5160.pdf",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get("/flipper/fap")
 def get_flipper_fap(_user: User = Depends(require_flipper_permission)):
+    if find_factory_rom_path() is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Stock 8 MB chip backup must be uploaded in Admin → Chip Backup before flashing with Flipper Zero.",
+        )
     fap_path = find_flipper_fap_path()
     if fap_path is None:
         raise HTTPException(status_code=404, detail="Fichier u2_spi_patcher.fap introuvable sur le serveur")

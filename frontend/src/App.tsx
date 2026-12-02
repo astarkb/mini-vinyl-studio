@@ -25,7 +25,7 @@ import {
   Youtube,
 } from 'lucide-react'
 import { apiFetch, formatBytes, formatTime } from './api'
-import { AdminPanel } from './components/AdminPanel'
+import { AdminPanel, type AdminSubTab } from './components/AdminPanel'
 import {
   ArtworkLabelModal,
   customToArtworkTarget,
@@ -37,6 +37,7 @@ import { AuthScreen } from './components/AuthScreen'
 import { MemoryBar } from './components/MemoryBar'
 import { ModalDialog } from './components/ModalDialog'
 import { PrintablesPanel } from './components/PrintablesPanel'
+import { QuantityStepper } from './components/QuantityStepper'
 import { RomExportPanel } from './components/RomExportPanel'
 import { TrimmerModal } from './components/TrimmerModal'
 import { UserLibraryPanel } from './components/UserLibraryPanel'
@@ -61,12 +62,16 @@ export function App() {
   const [user, setUser] = useState<User | null>(null)
 
   const [tab, setTab] = useState<NavTab>('studio')
+  const [adminSubTab, setAdminSubTab] = useState<AdminSubTab>('orders')
   const [factorySongs, setFactorySongs] = useState<FactorySong[]>([])
   const [labelPresets, setLabelPresets] = useState<Array<{ slug: string; name: string }>>([])
   const [labelStyles, setLabelStyles] = useState<Array<{ id: string; name: string }>>([])
 
   const [projectList, setProjectList] = useState<ProjectListItem[]>([])
   const [project, setProject] = useState<ProjectFull | null>(null)
+  const projectRef = useRef<ProjectFull | null>(null)
+  projectRef.current = project
+  const printSaveQueueRef = useRef<Promise<void>>(Promise.resolve())
   const [librarySongs, setLibrarySongs] = useState<LibrarySong[]>([])
 
   // Search / filters
@@ -365,18 +370,54 @@ export function App() {
 
   const updateCustomSongFlags = async (
     cs: CustomSong,
-    patch: { write_vinyl?: boolean; vinyl_copies?: number; print_checked?: boolean; print_copies?: number }
+    patch: { print_checked?: boolean; print_copies?: number }
   ) => {
-    if (!project) return
-    const res = await apiFetch<{ project: ProjectFull }>(`/api/projects/${project.id}/songs/${cs.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(patch),
+    const cur = projectRef.current
+    if (!cur) return
+    const nextChecked = patch.print_checked ?? cs.print_checked
+    const nextCopies = Math.max(1, Math.min(20, patch.print_copies ?? cs.print_copies ?? 1))
+
+    // Optimistic UI update so stepper clicks & typing respond immediately
+    const optimisticCustom = cur.custom_songs.map((s) =>
+      s.id === cs.id ? { ...s, print_checked: nextChecked, print_copies: nextCopies } : s
+    )
+    const customPrints = optimisticCustom.reduce(
+      (acc, s) => acc + (s.print_checked ? Math.max(1, s.print_copies || 1) : 0),
+      0
+    )
+    const optimisticProject: ProjectFull = {
+      ...cur,
+      custom_songs: optimisticCustom,
+      counts: {
+        ...cur.counts,
+        custom_prints: customPrints,
+        total_prints: cur.counts.factory_prints + customPrints,
+      },
+    }
+    projectRef.current = optimisticProject
+    setProject(optimisticProject)
+
+    const projId = cur.id
+    printSaveQueueRef.current = printSaveQueueRef.current.then(async () => {
+      try {
+        const res = await apiFetch<{ project: ProjectFull }>(`/api/projects/${projId}/songs/${cs.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ print_checked: nextChecked, print_copies: nextCopies }),
+        })
+        if (projectRef.current?.id === projId) {
+          projectRef.current = res.project
+          setProject(res.project)
+        }
+      } catch (e: any) {
+        setAddError(e?.message || t('Unable to update print quantity', "Impossible de mettre à jour la quantité d'impression"))
+        selectProject(projId).catch(() => {})
+      }
     })
-    setProject(res.project)
+    await printSaveQueueRef.current
   }
 
   const toggleCustomPrint = async (cs: CustomSong, checked: boolean, copies: number) => {
-    await updateCustomSongFlags(cs, { print_checked: checked, print_copies: Math.max(1, copies) })
+    await updateCustomSongFlags(cs, { print_checked: checked, print_copies: Math.max(1, Math.min(20, copies)) })
   }
 
   const deleteCustomSong = async (cs: CustomSong) => {
@@ -409,25 +450,60 @@ export function App() {
 
   const updateFactorySelection = async (
     songNum: number,
-    patch: Partial<{ print_checked: boolean; print_copies: number; write_vinyl: boolean; vinyl_copies: number }>
+    patch: Partial<{ print_checked: boolean; print_copies: number }>
   ) => {
-    if (!project) return
-    const next = { ...project.factory_prints }
-    const curSel = next[String(songNum)] || {
+    const cur = projectRef.current
+    if (!cur) return
+    const prevSel = cur.factory_prints[String(songNum)] || {
       print_checked: false,
       print_copies: 1,
-      write_vinyl: false,
-      vinyl_copies: 1,
     }
-    next[String(songNum)] = {
-      ...curSel,
-      ...patch,
+    const nextSel = {
+      print_checked: patch.print_checked ?? prevSel.print_checked,
+      print_copies: Math.max(1, Math.min(20, patch.print_copies ?? prevSel.print_copies ?? 1)),
     }
-    await patchProject({ factory_prints: next })
+    const nextMap = {
+      ...cur.factory_prints,
+      [String(songNum)]: nextSel,
+    }
+    const factoryPrints = Object.values(nextMap).reduce(
+      (acc, entry) => acc + (entry?.print_checked ? Math.max(1, entry.print_copies || 1) : 0),
+      0
+    )
+    const optimisticProject: ProjectFull = {
+      ...cur,
+      factory_prints: nextMap,
+      counts: {
+        ...cur.counts,
+        factory_prints: factoryPrints,
+        total_prints: factoryPrints + cur.counts.custom_prints,
+      },
+    }
+    projectRef.current = optimisticProject
+    setProject(optimisticProject)
+
+    const projId = cur.id
+    printSaveQueueRef.current = printSaveQueueRef.current.then(async () => {
+      try {
+        const latestMap = projectRef.current?.id === projId ? projectRef.current.factory_prints : nextMap
+        const res = await apiFetch<{ project: ProjectFull }>(`/api/projects/${projId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ factory_prints: latestMap }),
+        })
+        if (projectRef.current?.id === projId) {
+          projectRef.current = res.project
+          setProject(res.project)
+        }
+      } catch (e: any) {
+        setAddError(e?.message || t('Unable to update print quantity', "Impossible de mettre à jour la quantité d'impression"))
+        selectProject(projId).catch(() => {})
+      }
+    })
+    await printSaveQueueRef.current
   }
 
   const toggleFactoryPrint = async (songNum: number, checked: boolean, copies: number) => {
-    await updateFactorySelection(songNum, { print_checked: checked, print_copies: Math.max(1, copies) })
+    await updateFactorySelection(songNum, { print_checked: checked, print_copies: Math.max(1, Math.min(20, copies)) })
   }
 
   const togglePlay = (key: string, url: string) => {
@@ -476,7 +552,7 @@ export function App() {
     const q = factorySearch.trim().toLowerCase()
     return factorySongs.filter((s) => {
       const sel = project?.factory_prints[String(s.number)]
-      if (onlyCheckedFactory && !(sel?.print_checked || sel?.write_vinyl)) return false
+      if (onlyCheckedFactory && !sel?.print_checked) return false
       if (!q) return true
       return (
         s.title.toLowerCase().includes(q) ||
@@ -844,7 +920,7 @@ export function App() {
                               {cs.encode_dirty ? (
                                 <span className="ml-1.5 text-amber-400">{t('(needs encoding)', '(à encoder)')}</span>
                               ) : (
-                                <span className="ml-1.5 text-emerald-400">{t('✓ Tritan ready', '✓ Tritan prêt')}</span>
+                                <span className="ml-1.5 text-emerald-400">{t('✓ Encoded', '✓ Encodé')}</span>
                               )}
                             </div>
                           </div>
@@ -856,7 +932,7 @@ export function App() {
                             onClick={() => setTrimSong(cs)}
                             className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                           >
-                            <Scissors className="w-3.5 h-3.5" /> {t('Trim & Tritan', 'Découper & Tritan')}
+                            <Scissors className="w-3.5 h-3.5" /> {t('Trim & Encode', 'Découper & Encoder')}
                           </button>
                           <button
                             type="button"
@@ -866,40 +942,7 @@ export function App() {
                             <Palette className="w-3.5 h-3.5" /> {t('Sleeve / Label', 'Pochette / Collant')}
                           </button>
 
-                          {/* Independent Write Vinyl & Print checkboxes */}
-                          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#15171c] border border-zinc-800 text-xs">
-                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={cs.write_vinyl}
-                                onChange={(e) =>
-                                  updateCustomSongFlags(cs, {
-                                    write_vinyl: e.target.checked,
-                                    vinyl_copies: cs.vinyl_copies || 1,
-                                  })
-                                }
-                              />
-                              <span className="text-zinc-200">{t('Write vinyl', 'Écrire vinyle')}</span>
-                            </label>
-                            {cs.write_vinyl && (
-                              <input
-                                type="number"
-                                min={1}
-                                max={20}
-                                aria-label={t('Number of vinyls to write', 'Nombre de vinyles à écrire')}
-                                value={cs.vinyl_copies}
-                                onChange={(e) =>
-                                  updateCustomSongFlags(cs, {
-                                    write_vinyl: true,
-                                    vinyl_copies: Math.max(1, parseInt(e.target.value || '1', 10)),
-                                  })
-                                }
-                                className="w-11 px-1 py-0.5 rounded bg-[#0e0f12] border border-zinc-700 text-center text-zinc-100"
-                              />
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#15171c] border border-zinc-800 text-xs">
+                          <div className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#15171c] border border-zinc-800 text-xs">
                             <label className="inline-flex items-center gap-1.5 cursor-pointer">
                               <input
                                 type="checkbox"
@@ -909,16 +952,13 @@ export function App() {
                               <span className="text-zinc-300">{t('Print', 'Imprimer')}</span>
                             </label>
                             {cs.print_checked && (
-                              <input
-                                type="number"
+                              <QuantityStepper
+                                compact
+                                value={cs.print_copies}
                                 min={1}
                                 max={20}
-                                aria-label={t('Copies to print', 'Copies à imprimer')}
-                                value={cs.print_copies}
-                                onChange={(e) =>
-                                  toggleCustomPrint(cs, true, Math.max(1, parseInt(e.target.value || '1', 10)))
-                                }
-                                className="w-11 px-1 py-0.5 rounded bg-[#0e0f12] border border-zinc-700 text-center text-zinc-100"
+                                ariaLabel={t(`Copies to print for ${cs.title}`, `Copies à imprimer pour ${cs.title}`)}
+                                onChange={(nextCopies) => toggleCustomPrint(cs, true, nextCopies)}
                               />
                             )}
                           </div>
@@ -948,12 +988,7 @@ export function App() {
                     {t('Factory library (45 locked songs on chip)', "Bibliothèque d'origine (45 chansons verrouillées sur la puce)")}
                   </h2>
                   <p className="text-xs text-zinc-400 mt-0.5">
-                    {t('Check', 'Cochez')} <strong>{t('Write vinyl', 'Écrire vinyle')}</strong>{' '}
-                    {t(
-                      'to reprogram a disc without modifying the flash chip, and/or',
-                      'pour reprogrammer un disque sans toucher à la puce mémoire, et/ou'
-                    )}{' '}
-                    <strong>{t('Print', 'Imprimer')}</strong>{' '}
+                    {t('Check', 'Cochez')} <strong>{t('Print', 'Imprimer')}</strong>{' '}
                     {t(
                       'to include its sleeve and sticker in the printable PDFs.',
                       'pour inclure sa pochette et son collant dans les PDF imprimables.'
@@ -987,7 +1022,6 @@ export function App() {
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-[#191c22] border-b border-zinc-800 text-zinc-400">
-                      <th className="py-2.5 px-3 font-medium">{t('Write vinyl', 'Écrire vinyle')}</th>
                       <th className="py-2.5 px-3 font-medium">{t('Print', 'Imprimer')}</th>
                       <th className="py-2.5 px-2 font-medium w-12">#</th>
                       <th className="py-2.5 px-2 font-medium w-12">{t('Audio', 'Audio')}</th>
@@ -999,8 +1033,6 @@ export function App() {
                   <tbody className="divide-y divide-zinc-800/60 bg-[#0e0f12]">
                     {filteredFactory.map((s) => {
                       const fp = project.factory_prints[String(s.number)]
-                      const writeVinyl = Boolean(fp?.write_vinyl)
-                      const vinylCopies = fp?.vinyl_copies || 1
                       const printChecked = Boolean(fp?.print_checked)
                       const printCopies = fp?.print_copies || 1
                       const vo = s.version_options
@@ -1029,38 +1061,7 @@ export function App() {
                       return (
                         <tr key={s.number} className="hover:bg-zinc-900/50">
                           <td className="py-2.5 px-3">
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="checkbox"
-                                aria-label={t(`Write a vinyl for ${s.title}`, `Écrire un vinyle pour ${s.title}`)}
-                                checked={writeVinyl}
-                                onChange={(e) =>
-                                  updateFactorySelection(s.number, {
-                                    write_vinyl: e.target.checked,
-                                    vinyl_copies: vinylCopies,
-                                  })
-                                }
-                              />
-                              {writeVinyl && (
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={20}
-                                  aria-label={t(`Number of vinyls for ${s.title}`, `Nombre de vinyles pour ${s.title}`)}
-                                  value={vinylCopies}
-                                  onChange={(e) =>
-                                    updateFactorySelection(s.number, {
-                                      write_vinyl: true,
-                                      vinyl_copies: Math.max(1, parseInt(e.target.value || '1', 10)),
-                                    })
-                                  }
-                                  className="w-11 px-1 py-0.5 rounded bg-[#15171c] border border-zinc-700 text-center text-zinc-100"
-                                />
-                              )}
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-2">
                               <input
                                 type="checkbox"
                                 aria-label={t(`Print sleeve and label for ${s.title}`, `Imprimer pochette et collant pour ${s.title}`)}
@@ -1068,16 +1069,13 @@ export function App() {
                                 onChange={(e) => toggleFactoryPrint(s.number, e.target.checked, printCopies)}
                               />
                               {printChecked && (
-                                <input
-                                  type="number"
+                                <QuantityStepper
+                                  compact
+                                  value={printCopies}
                                   min={1}
                                   max={20}
-                                  aria-label={t(`Number of copies to print for ${s.title}`, `Nombre de copies à imprimer pour ${s.title}`)}
-                                  value={printCopies}
-                                  onChange={(e) =>
-                                    toggleFactoryPrint(s.number, true, Math.max(1, parseInt(e.target.value || '1', 10)))
-                                  }
-                                  className="w-11 px-1 py-0.5 rounded bg-[#15171c] border border-zinc-700 text-center text-zinc-100"
+                                  ariaLabel={t(`Number of copies to print for ${s.title}`, `Nombre de copies à imprimer pour ${s.title}`)}
+                                  onChange={(nextCopies) => toggleFactoryPrint(s.number, true, nextCopies)}
                                 />
                               )}
                             </div>
@@ -1244,18 +1242,34 @@ export function App() {
 
         {/* ROM & EXPORT TAB (Admin / Flipper-authorized users only) */}
         {activeTab === 'rom' && project && canSeeRom && (
-          <RomExportPanel project={project} user={user} onProjectUpdated={(p) => setProject(p)} />
+          <RomExportPanel
+            project={project}
+            user={user}
+            onProjectUpdated={(p) => setProject(p)}
+            onOpenChipBackup={
+              user.role === 'admin'
+                ? () => {
+                    setAdminSubTab('backup')
+                    setTab('admin')
+                  }
+                : undefined
+            }
+          />
         )}
 
         {/* ADMIN TAB */}
         {activeTab === 'admin' && user.role === 'admin' && (
           <AdminPanel
             currentUser={user}
+            initialSubTab={adminSubTab}
             onOpenProjectInStudio={async (pid) => {
               await selectProject(pid)
               setTab('studio')
             }}
             onUncensoredUpdated={() => reloadFactorySongs()}
+            onSystemRomUpdated={() => {
+              if (projectRef.current) selectProject(projectRef.current.id).catch(() => {})
+            }}
           />
         )}
       </main>

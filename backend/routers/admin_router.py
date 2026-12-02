@@ -163,7 +163,6 @@ def admin_list_projects(db: Session = Depends(get_db), _admin: User = Depends(re
                 "notes": p.notes,
                 "custom_song_count": len(p.custom_songs),
                 "touches_memory_chip": counts["touches_memory_chip"],
-                "total_vinyls_to_write": counts["total_vinyls_to_write"],
                 "total_prints": counts["total_prints"],
                 "memory_percent": mem["percent_used"],
                 "latest_build": (
@@ -430,7 +429,11 @@ def _system_status_payload() -> dict:
     rom_p = find_factory_rom_path()
     fap_p = find_flipper_fap_path()
     return {
-        "factory_rom": {"available": rom_p is not None, "filename": rom_p.name if rom_p else None},
+        "factory_rom": {
+            "available": rom_p is not None,
+            "filename": rom_p.name if rom_p else None,
+            "size_bytes": rom_p.stat().st_size if rom_p and rom_p.is_file() else 0,
+        },
         "flipper_fap": {"available": fap_p is not None, "filename": fap_p.name if fap_p else None},
         "not_like_us_uncensored": get_uncensored_not_like_us_info(),
         "factory_overrides": get_all_factory_overrides_summary(),
@@ -445,6 +448,19 @@ def _system_status_payload() -> dict:
 @router.get("/admin/system-status")
 def admin_system_status(_admin: User = Depends(require_admin)):
     return _system_status_payload()
+
+
+@router.get("/admin/system/download-rom")
+def admin_download_factory_rom(_admin: User = Depends(require_admin)):
+    rom_p = find_factory_rom_path()
+    if rom_p is None or not rom_p.is_file():
+        raise HTTPException(status_code=404, detail="No stock 8 MB chip backup uploaded yet")
+    return FileResponse(
+        rom_p,
+        media_type="application/octet-stream",
+        filename="u2_dump_original.bin",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post("/admin/system/upload-rom")

@@ -245,8 +245,6 @@ def add_library_song_to_project(db: Session, proj: Project, ls: UserLibrarySong)
         label_mode=ls.label_mode,
         label_preset_slug=ls.label_preset_slug,
         label_config_json=ls.label_config_json or "{}",
-        write_vinyl=True,
-        vinyl_copies=1,
         print_checked=True,
         print_copies=1,
     )

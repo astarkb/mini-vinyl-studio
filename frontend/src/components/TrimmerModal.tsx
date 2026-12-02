@@ -820,7 +820,7 @@ export const TrimmerModal: React.FC<TrimmerModalProps> = ({
             ) : (
               <>
                 <div>
-                  <div className="text-zinc-400 mb-1">{t('Estimated size (.trd)', 'Taille estimée (.trd)')}</div>
+                  <div className="text-zinc-400 mb-1">{t('Estimated encoded size', 'Taille encodée estimée')}</div>
                   <div className="px-2.5 py-1.5 rounded-lg bg-[#15171c] border border-zinc-800 font-semibold text-amber-300">
                     {formatBytes(estBytes)}
                   </div>
@@ -914,7 +914,7 @@ export const TrimmerModal: React.FC<TrimmerModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl bg-[#0e0f12] border border-zinc-800 p-4">
               <div className="space-y-2">
                 <div className="text-xs font-medium text-zinc-300">
-                  {t('Tritan TRD16 quality (24 kHz, 32 sub-bands 0xA9)', 'Qualité Tritan TRD16 (24 kHz, 32 sous-bandes 0xA9)')}
+                  {t('Audio encoding quality (24 kHz)', "Qualité d'encodage audio (24 kHz)")}
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   {(
@@ -975,7 +975,7 @@ export const TrimmerModal: React.FC<TrimmerModalProps> = ({
               <div className="space-y-1">
                 <div className="text-xs font-semibold text-zinc-200 inline-flex items-center gap-1.5">
                   <Disc3 className="w-4 h-4 text-amber-400" />
-                  {t('Real Vinyl player playback preview (Tritan TRD16)', 'Aperçu du rendu réel lecteur Vinyle (Tritan TRD16)')}
+                  {t('Real Vinyl player encoded playback preview', 'Aperçu du rendu encodé lecteur Vinyle')}
                 </div>
                 {activeSong.has_tritan_preview && !activeSong.encode_dirty ? (
                   <div className="text-[11px] text-emerald-400 inline-flex items-center gap-1">
@@ -1076,7 +1076,7 @@ export const TrimmerModal: React.FC<TrimmerModalProps> = ({
                 className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-950 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${encoding ? 'animate-spin' : ''}`} />
-                {encoding ? t('Encoding Tritan...', 'Encodage Tritan...') : t('Encode & preview playback', 'Encoder & écouter le rendu')}
+                {encoding ? t('Encoding...', 'Encodage...') : t('Encode & preview playback', 'Encoder & écouter le rendu')}
               </button>
             </>
           )}

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Disc3, FileDown, Grid3X3, Palette, Printer } from 'lucide-react'
 import { useI18n } from '../i18n/I18nContext'
 import type { CustomSong, FactorySong, ProjectFull } from '../types'
+import { QuantityStepper } from './QuantityStepper'
 
 interface PrintablesPanelProps {
   project: ProjectFull
@@ -39,6 +40,12 @@ export const PrintablesPanel: React.FC<PrintablesPanelProps> = ({
     checkedCustom.reduce((acc, s) => acc + (s.print_copies || 1) + project.avery_spares, 0)
   const estCells = Math.ceil(estStickers / 3)
 
+  // Cache-busting signature reflecting active print selection & quantities
+  const printSig = [
+    ...checkedCustom.map((s) => `c${s.id}:${s.print_copies}:${s.updated_ts}`),
+    ...checkedFactory.map((s) => `f${s.number}:${project.factory_prints[String(s.number)]?.print_copies || 1}:${s.cover_updated_ts}`),
+  ].join(',')
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       {/* Left 2 cols: Selected songs to print */}
@@ -62,7 +69,11 @@ export const PrintablesPanel: React.FC<PrintablesPanelProps> = ({
             </div>
             <div className="flex flex-wrap gap-2">
               <a
-                href={totalCopies > 0 ? `/api/projects/${project.id}/printables/sleeves.pdf` : undefined}
+                href={
+                  totalCopies > 0
+                    ? `/api/projects/${project.id}/printables/sleeves.pdf?v=${encodeURIComponent(printSig)}`
+                    : undefined
+                }
                 target="_blank"
                 rel="noreferrer"
                 className={`px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
@@ -77,7 +88,7 @@ export const PrintablesPanel: React.FC<PrintablesPanelProps> = ({
               <a
                 href={
                   totalCopies > 0
-                    ? `/api/projects/${project.id}/printables/labels.pdf?start_cell=${project.avery_start_cell}&spares=${project.avery_spares}&debug_grid=${debugGrid ? 'true' : 'false'}`
+                    ? `/api/projects/${project.id}/printables/labels.pdf?start_cell=${project.avery_start_cell}&spares=${project.avery_spares}&debug_grid=${debugGrid ? 'true' : 'false'}&v=${encodeURIComponent(printSig)}`
                     : undefined
                 }
                 target="_blank"
@@ -137,14 +148,12 @@ export const PrintablesPanel: React.FC<PrintablesPanelProps> = ({
                     >
                       <Palette className="w-3.5 h-3.5" /> {t('Artwork', 'Visuels')}
                     </button>
-                    <input
-                      type="number"
+                    <QuantityStepper
+                      value={cs.print_copies}
                       min={1}
                       max={20}
-                      aria-label={t(`Copies for ${cs.title}`, `Copies pour ${cs.title}`)}
-                      value={cs.print_copies}
-                      onChange={(e) => onToggleCustomPrint(cs, true, Math.max(1, parseInt(e.target.value || '1', 10)))}
-                      className="w-14 px-2 py-1 rounded-lg bg-[#15171c] border border-zinc-700 text-xs text-center text-zinc-100"
+                      ariaLabel={t(`Copies for ${cs.title}`, `Copies pour ${cs.title}`)}
+                      onChange={(nextCopies) => onToggleCustomPrint(cs, true, nextCopies)}
                     />
                     <button
                       type="button"
@@ -195,14 +204,12 @@ export const PrintablesPanel: React.FC<PrintablesPanelProps> = ({
                           <Palette className="w-3.5 h-3.5" /> {t('Artwork', 'Visuels')}
                         </button>
                       )}
-                      <input
-                        type="number"
+                      <QuantityStepper
+                        value={copies}
                         min={1}
                         max={20}
-                        aria-label={t(`Copies for ${fs.title}`, `Copies pour ${fs.title}`)}
-                        value={copies}
-                        onChange={(e) => onToggleFactoryPrint(fs.number, true, Math.max(1, parseInt(e.target.value || '1', 10)))}
-                        className="w-14 px-2 py-1 rounded-lg bg-[#15171c] border border-zinc-700 text-xs text-center text-zinc-100"
+                        ariaLabel={t(`Copies for ${fs.title}`, `Copies pour ${fs.title}`)}
+                        onChange={(nextCopies) => onToggleFactoryPrint(fs.number, true, nextCopies)}
                       />
                       <button
                         type="button"

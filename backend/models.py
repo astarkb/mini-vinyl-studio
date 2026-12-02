@@ -132,8 +132,6 @@ class CustomSong(Base):
     label_mode: Mapped[str] = mapped_column(String(24), default="parametric", nullable=False)
     label_preset_slug: Mapped[str | None] = mapped_column(String(64), nullable=True)
     label_config_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
-    write_vinyl: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    vinyl_copies: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     print_checked: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     print_copies: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)

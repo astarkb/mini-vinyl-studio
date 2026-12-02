@@ -20,8 +20,6 @@ from .services.library_service import backfill_user_libraries
 def _run_sqlite_migrations() -> None:
     """Safely add new columns to existing SQLite tables without losing data."""
     migrations = [
-        ("custom_songs", "write_vinyl", "BOOLEAN NOT NULL DEFAULT 1"),
-        ("custom_songs", "vinyl_copies", "INTEGER NOT NULL DEFAULT 1"),
         ("custom_songs", "library_song_id", "INTEGER"),
         ("projects", "factory_overrides_json", "TEXT NOT NULL DEFAULT '{}'"),
     ]
