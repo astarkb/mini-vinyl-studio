@@ -1,6 +1,8 @@
 services:
   vinyl-studio:
-    build: .
+    image: ghcr.io/astarkb/mini-vinyl-studio:latest
+    # Uncomment to build locally from source instead:
+    # build: .
     container_name: mini-vinyl-studio
     restart: unless-stopped
     ports:

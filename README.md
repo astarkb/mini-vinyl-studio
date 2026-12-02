@@ -13,10 +13,11 @@ An unofficial, self-hosted web application (bilingual **English / French**, dark
 
 ## Quick Start with Docker
 
-1. Clone this repository and start the container:
+1. Download [`docker-compose.yml`](./docker-compose.yml) (or clone this repository) and start the container using the pre-built multi-arch image (`linux/amd64` & `linux/arm64`) from GitHub Container Registry:
    ```bash
-   docker compose up -d --build
+   docker compose up -d
    ```
+   *(To build locally from source instead, uncomment `build: .` in `docker-compose.yml` and run `docker compose up -d --build`.)*
 2. Open **http://localhost:8000** in your browser and create the first account — it automatically receives **Administrator** privileges.
 3. Upload your stock 8 MB SPI flash dump (`u2_dump_original.bin`) — and optionally `u2_spi_patcher.fap` — directly in **Admin → Uncensored Versions & System**, or copy them into the container volume:
    ```bash
