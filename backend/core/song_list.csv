@@ -1,0 +1,46 @@
+number,hex,artist,title,rarity,vinyl_colour,have_disc,backup_file,clone_disc_args
+1,01,Kendrick Lamar,Squabble Up,Common,black,yes,flipper/discs/Kendrick_Lamar_squabble_up.nfc,5AD64B4F D33A4189 21480000 00000001
+2,02,Lil Baby,Low Down,Common,black,no,,04F5BBC2 B82A4189 5A480000 00000002
+3,03,Sting,Every Breath You Take,Rare,black,no,,04F5BBC2 B82A4189 5A480000 00000003
+4,04,Sting,Message in a Bottle,Common,black,no,,04F5BBC2 B82A4189 5A480000 00000004
+5,05,Fall Out Boy,"Dance, Dance",Uncommon,black,no,,04F5BBC2 B82A4189 5A480000 00000005
+6,06,Imagine Dragons,Thunder,Uncommon,black,no,,04F5BBC2 B82A4189 5A480000 00000006
+7,07,5 Seconds of Summer,Youngblood,Common,black,yes,flipper/discs/5_Seconds_of_Summer_youngblood.nfc,5A854F18 68254189 85480000 00000007
+8,08,Fall Out Boy,"Sugar, We're Goin Down",Common,black,no,,04F5BBC2 B82A4189 5A480000 00000008
+9,09,Commodores,Brick House,Uncommon,black,yes,flipper/discs/Commodores_brick_house.nfc,5A662F9B 263A4189 D4480000 00000009
+10,0A,Shawn Mendes,Imagination,Common,black,no,,04F5BBC2 B82A4189 5A480000 0000000A
+11,0B,Neil Diamond,Sweet Caroline,Rare,black,no,,04F5BBC2 B82A4189 5A480000 0000000B
+12,0C,The Jackson 5,ABC,Rare,black,yes,flipper/discs/Jackson_5_abc.nfc,5AA47107 1A2F4189 FD480000 0000000C
+13,0D,Jonas Brothers,Sucker,Uncommon,black,no,,04F5BBC2 B82A4189 5A480000 0000000D
+14,0E,The Beach Boys,Good Vibrations,Rare,black,yes,flipper/discs/The_Beach_Boys_good_vibrations.nfc,5A35F413 0F0F4189 C8480000 0000000E
+15,0F,Katy Perry,Roar,Rare,black,yes,flipper/discs/Katy_Perry_roar.nfc,0406AE24 CF2A4189 2D480000 0000000F
+16,10,Shania Twain,Man! I Feel Like a Woman!,Uncommon,black,yes,flipper/discs/Shania_Twain_man_i_feel_like_a_woman.nfc,5A74298F 382B4189 DB480000 00000010
+17,11,Katy Perry,Last Friday Night (T.G.I.F.),Common,black,yes,flipper/discs/Katy_Perry_last_friday_night.nfc,04114AD7 AD3F4189 5A480000 00000011
+18,12,Kendrick Lamar,Not Like Us,Rare,black,no,,04F5BBC2 B82A4189 5A480000 00000012
+19,13,The Troggs,Wild Thing,Common,black,yes,flipper/discs/The_Troggs_wild_thing.nfc,5A54BB3D 7F2C4189 9B480000 00000013
+20,14,Lil Baby,Woah,Common,blue,no,,04F5BBC2 B82A4189 5A480000 00000014
+21,15,Lola Young,Messy,Common,red,no,,04F5BBC2 B82A4189 5A480000 00000015
+22,16,Lynyrd Skynyrd,Sweet Home Alabama,Uncommon,black,no,,04F5BBC2 B82A4189 5A480000 00000016
+23,17,Nick Jonas,Delicious,Common,black,no,,04F5BBC2 B82A4189 5A480000 00000017
+24,18,Smash Mouth,Walkin' On The Sun,Common,black,yes,flipper/discs/Smash_Mouth_walking_on_the_sun.nfc,5A054295 44454189 C9480000 00000018
+25,19,Shawn Mendes,A Little Too Much,Common,blue,no,,04F5BBC2 B82A4189 5A480000 00000019
+26,1A,Shawn Mendes,Can't Imagine,Common,black,yes,flipper/discs/Shawn_Mendes_cant_imagine.nfc,5AD5B2B5 BF544189 23480000 0000001A
+27,1B,The Mamas & the Papas,California Dreamin',Common,black,yes,flipper/discs/The_Mamas_and_the_Papas_california_dreamin.nfc,045531E8 01424189 8B480000 0000001B
+28,1C,Billie Eilish,Birds of a Feather,Rare,black,no,,04F5BBC2 B82A4189 5A480000 0000001C
+29,1D,X Ambassadors,Renegades,Common,black,no,,04F5BBC2 B82A4189 5A480000 0000001D
+30,1E,Peaches & Herb,Shake Your Groove Thing,Common,black,no,,04F5BBC2 B82A4189 5A480000 0000001E
+31,1F,Smash Mouth,All Star,Uncommon,black,yes,flipper/discs/Smash_Mouth_all_star.nfc,5A36FA1E B13B4189 42480000 0000001F
+32,20,Steppenwolf,Born to Be Wild,Common,black,yes,flipper/discs/Steppenwolf_born_to_be_wild.nfc,5A7542E5 D6264189 38480000 00000020
+33,21,Benson Boone,Beautiful Things,Common,black,no,,04F5BBC2 B82A4189 5A480000 00000021
+34,22,Alex Warren,Ordinary,Common,white,yes,flipper/discs/Alex_Warren_ordinary.nfc,5AE43204 7C2D4189 99480000 00000022
+35,23,OK Go,Here It Goes Again,Common,black,yes,flipper/discs/OK_Go_here_it_goes_again.nfc,04F1225F 4C404189 C4480000 00000023
+36,24,ROSÉ & Bruno Mars,APT.,With player,hot pink,yes,flipper/discs/Rose_apt.nfc,04F5BBC2 B82A4189 5A480000 00000024
+37,25,Chappell Roan,"Good Luck, Babe!",Common,red,no,,04F5BBC2 B82A4189 5A480000 00000025
+38,26,Chappell Roan,Pink Pony Club,Uncommon,black,no,,04F5BBC2 B82A4189 5A480000 00000026
+39,27,Marian Hill,Down,Common,black,no,,04F5BBC2 B82A4189 5A480000 00000027
+40,28,Sting,Englishman in New York,Uncommon,black,yes,flipper/discs/Sting_englishman_in_new_york.nfc,5A95084F 2C274189 C3480000 00000028
+41,29,Sting,If I Ever Lose My Faith in You,Common,black,yes,flipper/discs/Sting_if_i_ever_lose_my_faith_in_you.nfc,5A859EC9 174E4189 91480000 00000029
+42,2A,Fall Out Boy,Centuries,Common,white,no,,04F5BBC2 B82A4189 5A480000 0000002A
+43,2B,Fall Out Boy,My Songs Know What You Did in the Dark (Light Em Up),Uncommon,magenta or red,no,,04F5BBC2 B82A4189 5A480000 0000002B
+44,2C,KISS,Rock and Roll All Nite,Uncommon,black,no,,04F5BBC2 B82A4189 5A480000 0000002C
+45,2D,Rick James,Super Freak,Uncommon,black,yes,flipper/discs/Rick_James_super_freak.nfc,5A45D740 36014189 FF480000 0000002D
