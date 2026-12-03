@@ -3,13 +3,16 @@ import { AlertTriangle, CheckCircle2, Cpu, Download, Hammer, HardDriveUpload, Lo
 import { apiFetch, formatBytes } from '../api'
 import { useI18n } from '../i18n/I18nContext'
 import type { BuildInfo, ProjectFull, User } from '../types'
+import { FlipperBackupModal } from './FlipperBackupModal'
 import { FlipperFlashModal } from './FlipperFlashModal'
+import { FlipperNfcAppsCard } from './FlipperNfcAppsCard'
 
 interface RomExportPanelProps {
   project: ProjectFull
   user: User
   onProjectUpdated: (proj: ProjectFull) => void
   onOpenChipBackup?: () => void
+  onSystemRomUpdated?: () => void
 }
 
 export const RomExportPanel: React.FC<RomExportPanelProps> = ({
@@ -17,6 +20,7 @@ export const RomExportPanel: React.FC<RomExportPanelProps> = ({
   user,
   onProjectUpdated,
   onOpenChipBackup,
+  onSystemRomUpdated,
 }) => {
   const { t } = useI18n()
   const [baseline, setBaseline] = useState<'auto' | 'factory_8mb' | 'blank_chip' | 'previous_build'>('auto')
@@ -26,6 +30,7 @@ export const RomExportPanel: React.FC<RomExportPanelProps> = ({
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [flashBuild, setFlashBuild] = useState<BuildInfo | null>(null)
+  const [backupModalOpen, setBackupModalOpen] = useState(false)
 
   useEffect(() => {
     setNotes(project.notes || '')
@@ -108,15 +113,27 @@ export const RomExportPanel: React.FC<RomExportPanelProps> = ({
               </p>
             </div>
           </div>
-          {user.role === 'admin' && onOpenChipBackup ? (
-            <button
-              type="button"
-              onClick={onOpenChipBackup}
-              className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-            >
-              <HardDriveUpload className="w-4 h-4" />
-              {t('Upload chip backup', 'Téléverser la sauvegarde')}
-            </button>
+          {user.role === 'admin' ? (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setBackupModalOpen(true)}
+                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Usb className="w-4 h-4" />
+                {t('Pull from Flipper (USB)', 'Récupérer du Flipper (USB)')}
+              </button>
+              {onOpenChipBackup && (
+                <button
+                  type="button"
+                  onClick={onOpenChipBackup}
+                  className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 font-medium text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <HardDriveUpload className="w-4 h-4 text-amber-400" />
+                  {t('Upload .bin', 'Importer .bin')}
+                </button>
+              )}
+            </div>
           ) : (
             <span className="text-[11px] text-amber-300/90 shrink-0">
               {t('Ask an Admin to upload it in Admin → Chip Backup.', 'Demandez à un administrateur de le téléverser dans Admin → Sauvegarde puce.')}
@@ -268,6 +285,16 @@ export const RomExportPanel: React.FC<RomExportPanelProps> = ({
         </div>
       </div>
 
+      {/* Flipper Zero NFC Disc Apps (Write Song & Read Song) */}
+      <FlipperNfcAppsCard
+        projectName={project.name}
+        customSongs={project.custom_songs.map((cs) => ({
+          song_number: cs.song_number,
+          artist: cs.artist,
+          title: cs.title,
+        }))}
+      />
+
       {/* Build history */}
       <div className="rounded-2xl bg-[#15171c] border border-zinc-800 p-5">
         <h3 className="text-sm font-semibold text-zinc-100 mb-3 flex items-center gap-2">
@@ -376,12 +403,36 @@ export const RomExportPanel: React.FC<RomExportPanelProps> = ({
         )}
       </div>
 
+      {user.role === 'admin' && (
+        <FlipperBackupModal
+          open={backupModalOpen}
+          hasExistingBackup={hasChipBackup}
+          onClose={() => setBackupModalOpen(false)}
+          onBackupSaved={() => {
+            onSystemRomUpdated?.()
+            setSuccess(
+              t(
+                'Stock 8 MB chip backup pulled from Flipper Zero and verified! You can now build and flash ROMs.',
+                'Sauvegarde 8 Mo récupérée du Flipper Zero et vérifiée ! Vous pouvez maintenant générer et flasher vos ROM.'
+              )
+            )
+          }}
+        />
+      )}
+
       <FlipperFlashModal
         open={Boolean(flashBuild)}
         projectId={project.id}
         projectName={project.name}
         factoryRomAvailable={hasChipBackup}
-        onOpenChipBackup={user.role === 'admin' ? onOpenChipBackup : undefined}
+        onOpenChipBackup={
+          user.role === 'admin'
+            ? () => {
+                setFlashBuild(null)
+                setBackupModalOpen(true)
+              }
+            : undefined
+        }
         build={flashBuild}
         onClose={() => setFlashBuild(null)}
         onMarkedFlashed={(updated) => {

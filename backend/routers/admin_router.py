@@ -21,6 +21,7 @@ from ..config import (
     USERS_DATA_DIR,
     find_factory_rom_path,
     find_flipper_fap_path,
+    find_flipper_nfc_fap_path,
     save_upload_limited,
 )
 from ..database import get_db
@@ -132,8 +133,8 @@ def admin_delete_user(user_id: int, db: Session = Depends(get_db), admin: User =
     for bid in build_ids:
         shutil.rmtree(BUILDS_DIR / f"build_{bid}", ignore_errors=True)
     for pid in project_ids:
-        for pdf_name in (f"project_{pid}_sleeves.pdf", f"project_{pid}_avery5160.pdf"):
-            (PRINTABLES_OUT_DIR / pdf_name).unlink(missing_ok=True)
+        for pdf_f in PRINTABLES_OUT_DIR.glob(f"project_{pid}_*.pdf"):
+            pdf_f.unlink(missing_ok=True)
     return {"ok": True}
 
 
@@ -428,6 +429,8 @@ def admin_delete_override(song_num: int, variant: str, _admin: User = Depends(re
 def _system_status_payload() -> dict:
     rom_p = find_factory_rom_path()
     fap_p = find_flipper_fap_path()
+    writer_p = find_flipper_nfc_fap_path("song_writer")
+    reader_p = find_flipper_nfc_fap_path("disc_reader")
     return {
         "factory_rom": {
             "available": rom_p is not None,
@@ -435,6 +438,10 @@ def _system_status_payload() -> dict:
             "size_bytes": rom_p.stat().st_size if rom_p and rom_p.is_file() else 0,
         },
         "flipper_fap": {"available": fap_p is not None, "filename": fap_p.name if fap_p else None},
+        "flipper_nfc_apps": {
+            "song_writer": {"available": writer_p is not None, "filename": writer_p.name if writer_p else None},
+            "disc_reader": {"available": reader_p is not None, "filename": reader_p.name if reader_p else None},
+        },
         "not_like_us_uncensored": get_uncensored_not_like_us_info(),
         "factory_overrides": get_all_factory_overrides_summary(),
         "tools": {

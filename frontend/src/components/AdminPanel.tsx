@@ -19,7 +19,9 @@ import { apiFetch, formatBytes } from '../api'
 import { useI18n } from '../i18n/I18nContext'
 import type { AdminProjectItem, User } from '../types'
 import { FactoryOverridesStudio } from './FactoryOverridesStudio'
+import { FlipperBackupModal } from './FlipperBackupModal'
 import { FlipperFlashModal } from './FlipperFlashModal'
+import { FlipperNfcAppsCard } from './FlipperNfcAppsCard'
 
 export type AdminSubTab = 'orders' | 'users' | 'backup' | 'overrides' | 'system'
 
@@ -50,6 +52,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({})
 
   // Flipper modal state
+  const [backupModalOpen, setBackupModalOpen] = useState(false)
   const [flashTarget, setFlashTarget] = useState<{
     projectId: number
     projectName: string
@@ -292,14 +295,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   )}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => selectTab('backup')}
-                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-              >
-                <HardDrive className="w-3.5 h-3.5" />
-                {t('Go to Chip Backup', 'Aller à Sauvegarde puce')}
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setBackupModalOpen(true)}
+                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Usb className="w-3.5 h-3.5" />
+                  {t('Pull from Flipper', 'Récupérer du Flipper')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectTab('backup')}
+                  className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 font-medium text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <HardDrive className="w-3.5 h-3.5 text-amber-400" />
+                  {t('Go to Chip Backup', 'Aller à Sauvegarde puce')}
+                </button>
+              </div>
             </div>
           )}
 
@@ -646,14 +659,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   {t('Download backup (.bin)', 'Télécharger la sauvegarde (.bin)')}
                 </a>
               )}
-              <label className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer">
-                <Upload className="w-4 h-4" />
+              <button
+                type="button"
+                onClick={() => setBackupModalOpen(true)}
+                disabled={uploadingSystemFile !== null}
+                className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-950 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Usb className="w-4 h-4" />
+                {hasChipBackup
+                  ? t('Pull from Flipper (USB)', 'Récupérer du Flipper (USB)')
+                  : t('Connect Flipper & Pull Backup', 'Connecter le Flipper & récupérer')}
+              </button>
+              <label className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-100 text-xs font-medium inline-flex items-center gap-2 cursor-pointer">
+                <Upload className="w-4 h-4 text-amber-400" />
                 <span>
                   {uploadingSystemFile === 'rom'
                     ? t('Uploading & verifying...', 'Envoi & vérification...')
                     : hasChipBackup
-                      ? t('Replace backup (.bin)', 'Remplacer la sauvegarde (.bin)')
-                      : t('Upload chip backup (.bin)', 'Téléverser la sauvegarde (.bin)')}
+                      ? t('Upload .bin manually', 'Importer .bin manuellement')
+                      : t('Upload .bin file', 'Téléverser un fichier .bin')}
                 </span>
                 <input
                   type="file"
@@ -710,52 +734,74 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         <div
           role="tabpanel"
           aria-labelledby="admin-tab-system"
-          className="rounded-2xl bg-[#15171c] border border-zinc-800 p-5 space-y-4"
+          className="space-y-4"
         >
-          <h2 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-            <Shield className="w-4 h-4 text-amber-400" />
-            {t('Server Status & Native Tools', 'État du serveur & outils natifs')}
-          </h2>
-          {sysStatus && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-              <div className="p-3.5 rounded-xl bg-[#0e0f12] border border-zinc-800 flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-zinc-400">{t('Flipper App (.fap)', 'Application Flipper (.fap)')}</div>
-                  <div className={sysStatus.flipper_fap.available ? 'text-emerald-400 font-medium mt-0.5' : 'text-amber-300 mt-0.5'}>
-                    {sysStatus.flipper_fap.available ? t('✓ Detected', '✓ Détecté') : t('Not found', 'Non trouvé')}
+          <div className="rounded-2xl bg-[#15171c] border border-zinc-800 p-5 space-y-4">
+            <h2 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
+              <Shield className="w-4 h-4 text-amber-400" />
+              {t('Server Status & Native Tools', 'État du serveur & outils natifs')}
+            </h2>
+            {sysStatus && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div className="p-3.5 rounded-xl bg-[#0e0f12] border border-zinc-800 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-zinc-400">{t('Flipper SPI App (.fap)', 'Application SPI Flipper (.fap)')}</div>
+                    <div className={sysStatus.flipper_fap.available ? 'text-emerald-400 font-medium mt-0.5' : 'text-amber-300 mt-0.5'}>
+                      {sysStatus.flipper_fap.available ? t('✓ Detected', '✓ Détecté') : t('Not found', 'Non trouvé')}
+                    </div>
                   </div>
+                  <label className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                    <Upload className="w-3.5 h-3.5 text-amber-400" />
+                    <span>
+                      {uploadingSystemFile === 'fap'
+                        ? t('Uploading...', 'Envoi...')
+                        : t('Upload .fap', 'Importer .fap')}
+                    </span>
+                    <input
+                      type="file"
+                      name="flipper_fap"
+                      accept=".fap,application/octet-stream"
+                      className="sr-only"
+                      disabled={uploadingSystemFile !== null}
+                      onChange={(e) => {
+                        handleSystemUpload('fap', e.target.files?.[0] || null)
+                        e.target.value = ''
+                      }}
+                    />
+                  </label>
                 </div>
-                <label className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer shrink-0">
-                  <Upload className="w-3.5 h-3.5 text-amber-400" />
-                  <span>
-                    {uploadingSystemFile === 'fap'
-                      ? t('Uploading...', 'Envoi...')
-                      : t('Upload .fap', 'Importer .fap')}
+                <div className="p-3.5 rounded-xl bg-[#0e0f12] border border-zinc-800 flex items-center justify-between gap-2">
+                  <span className="text-zinc-400">{t('Audio tools', 'Outils audio')}</span>
+                  <span className="font-mono text-zinc-200">
+                    ffmpeg:{sysStatus.tools.ffmpeg ? '✓' : '✗'} • lame:{sysStatus.tools.lame ? '✓' : '✗'} • yt-dlp:
+                    {sysStatus.tools.yt_dlp ? '✓' : '✗'}
                   </span>
-                  <input
-                    type="file"
-                    name="flipper_fap"
-                    accept=".fap,application/octet-stream"
-                    className="sr-only"
-                    disabled={uploadingSystemFile !== null}
-                    onChange={(e) => {
-                      handleSystemUpload('fap', e.target.files?.[0] || null)
-                      e.target.value = ''
-                    }}
-                  />
-                </label>
+                </div>
               </div>
-              <div className="p-3.5 rounded-xl bg-[#0e0f12] border border-zinc-800 flex items-center justify-between gap-2">
-                <span className="text-zinc-400">{t('Audio tools', 'Outils audio')}</span>
-                <span className="font-mono text-zinc-200">
-                  ffmpeg:{sysStatus.tools.ffmpeg ? '✓' : '✗'} • lame:{sysStatus.tools.lame ? '✓' : '✗'} • yt-dlp:
-                  {sysStatus.tools.yt_dlp ? '✓' : '✗'}
-                </span>
-              </div>
-            </div>
-          )}
+            )}
+          </div>
+
+          <FlipperNfcAppsCard />
         </div>
       )}
+
+      <FlipperBackupModal
+        open={backupModalOpen}
+        hasExistingBackup={hasChipBackup}
+        onClose={() => setBackupModalOpen(false)}
+        onBackupSaved={(system) => {
+          if (system) setSysStatus(system)
+          else loadAll()
+          onUncensoredUpdated()
+          onSystemRomUpdated?.()
+          setMsg(
+            t(
+              'Stock 8 MB memory chip backup pulled from Flipper Zero and verified. Flipper Zero flashing is now unlocked.',
+              'Sauvegarde 8 Mo récupérée depuis le Flipper Zero et vérifiée. Le flash Flipper Zero est maintenant déverrouillé.'
+            )
+          )
+        }}
+      />
 
       <FlipperFlashModal
         open={Boolean(flashTarget)}
@@ -765,6 +811,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         onOpenChipBackup={() => {
           setFlashTarget(null)
           selectTab('backup')
+          setBackupModalOpen(true)
         }}
         build={flashTarget?.build || null}
         onClose={() => setFlashTarget(null)}

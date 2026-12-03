@@ -1,0 +1,12 @@
+App(
+    appid="mini_brands_song_writer",
+    name="Mini Brands Writer",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="song_writer_app",
+    requires=["gui", "storage"],
+    stack_size=4 * 1024,
+    fap_category="NFC",
+    fap_version="1.1",
+    fap_icon="vinyl_10px.png",
+    fap_description="Pick a factory or custom Mini Brands song and write it to a tag or disc",
+)

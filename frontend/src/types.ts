@@ -200,6 +200,29 @@ export interface FactoryPrintSelection {
   print_copies: number
 }
 
+export type PaperSize = 'letter' | 'a4'
+export type LabelTemplateId = 'full_sheet' | 'avery_5160' | 'avery_l7160' | 'custom'
+
+export interface CustomSheetConfig {
+  cols: number
+  rows: number
+  label_w_mm: number
+  label_h_mm: number
+  margin_left_mm: number
+  margin_top_mm: number
+  gap_h_mm: number
+  gap_v_mm: number
+}
+
+export interface PrintConfig {
+  paper_size: PaperSize
+  label_template: LabelTemplateId
+  offset_x_mm: number
+  offset_y_mm: number
+  show_cut_guides: boolean
+  custom: CustomSheetConfig
+}
+
 export interface ProjectFull {
   id: number
   user_id: number
@@ -214,6 +237,7 @@ export interface ProjectFull {
   factory_prints: Record<string, FactoryPrintSelection>
   avery_start_cell: number
   avery_spares: number
+  print_config: PrintConfig
   last_flashed_build_id: number | null
   memory: MemorySummary
   counts: ProjectCounts

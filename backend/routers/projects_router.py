@@ -20,6 +20,7 @@ from ..config import (
     USERS_DATA_DIR,
     find_factory_rom_path,
     find_flipper_fap_path,
+    find_flipper_nfc_fap_path,
     resolve_data_path,
     safe_rel_path,
     save_upload_limited,
@@ -57,7 +58,9 @@ from ..services.printables_service import (
     generate_avery_labels_pdf_v2,
     generate_placeholder_front_cover,
     generate_sleeves_pdf_for_specs,
+    normalize_print_config,
     render_label_preview_png,
+    resolve_label_sheet_layout,
 )
 
 router = APIRouter(prefix="/api", tags=["projects"])
@@ -128,6 +131,7 @@ class ProjectUpdateBody(BaseModel):
     factory_prints: dict | None = None
     avery_start_cell: int | None = None
     avery_spares: int | None = None
+    print_config: dict | None = None
 
 
 class YoutubeAddBody(BaseModel):
@@ -281,6 +285,13 @@ def project_full_dto(db: Session, proj: Project) -> dict:
         getattr(proj, "factory_overrides_json", "{}"),
         legacy_nlu_flag=bool(proj.use_uncensored_not_like_us),
     )
+    try:
+        raw_pc = json.loads(getattr(proj, "print_config_json", "{}") or "{}")
+    except Exception:
+        raw_pc = {}
+    print_cfg = normalize_print_config(raw_pc)
+    layout = resolve_label_sheet_layout(print_cfg)
+    max_start_cell = max(0, layout["total_cells"] - 1)
     return {
         "id": proj.id,
         "user_id": proj.user_id,
@@ -293,8 +304,9 @@ def project_full_dto(db: Session, proj: Project) -> dict:
         "status": proj.status,
         "notes": proj.notes,
         "factory_prints": fp,
-        "avery_start_cell": proj.avery_start_cell,
+        "avery_start_cell": max(0, min(max_start_cell, int(proj.avery_start_cell or 0))),
         "avery_spares": proj.avery_spares,
+        "print_config": print_cfg,
         "last_flashed_build_id": proj.last_flashed_build_id,
         "memory": memory,
         "counts": counts,
@@ -388,8 +400,19 @@ def update_project(
             if str(k).isdigit()
         }
         proj.factory_prints_json = json.dumps(cleaned_fp)
+    if body.print_config is not None:
+        norm_pc = normalize_print_config(body.print_config)
+        proj.print_config_json = json.dumps(norm_pc)
+    else:
+        try:
+            norm_pc = normalize_print_config(json.loads(getattr(proj, "print_config_json", "{}") or "{}"))
+        except Exception:
+            norm_pc = normalize_print_config({})
+    max_start_cell = max(0, resolve_label_sheet_layout(norm_pc)["total_cells"] - 1)
     if body.avery_start_cell is not None:
-        proj.avery_start_cell = max(0, min(29, int(body.avery_start_cell)))
+        proj.avery_start_cell = max(0, min(max_start_cell, int(body.avery_start_cell)))
+    elif proj.avery_start_cell > max_start_cell:
+        proj.avery_start_cell = 0
     if body.avery_spares is not None:
         proj.avery_spares = max(0, min(2, int(body.avery_spares)))
     if body.status is not None:
@@ -414,8 +437,8 @@ def delete_project(project_id: int, db: Session = Depends(get_db), user: User = 
     shutil.rmtree(proj_dir, ignore_errors=True)
     for bid in build_ids:
         shutil.rmtree(BUILDS_DIR / f"build_{bid}", ignore_errors=True)
-    for pdf_name in (f"project_{project_id}_sleeves.pdf", f"project_{project_id}_avery5160.pdf"):
-        (PRINTABLES_OUT_DIR / pdf_name).unlink(missing_ok=True)
+    for pdf_f in PRINTABLES_OUT_DIR.glob(f"project_{project_id}_*.pdf"):
+        pdf_f.unlink(missing_ok=True)
     return {"ok": True}
 
 
@@ -1106,6 +1129,7 @@ def _collect_printable_specs(db: Session, proj: Project) -> list[dict]:
 @router.get("/projects/{project_id}/printables/sleeves.pdf")
 def generate_project_sleeves(
     project_id: int,
+    paper_size: str | None = Query(None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1113,13 +1137,18 @@ def generate_project_sleeves(
     specs = _collect_printable_specs(db, proj)
     if not specs:
         raise HTTPException(status_code=400, detail="Cochez au moins une chanson pour générer les pochettes PDF.")
-    out_pdf = PRINTABLES_OUT_DIR / f"project_{proj.id}_sleeves.pdf"
-    generate_sleeves_pdf_for_specs(specs, out_pdf, batch_title=f"Pochettes — {proj.name}")
+    try:
+        saved_pc = normalize_print_config(json.loads(getattr(proj, "print_config_json", "{}") or "{}"))
+    except Exception:
+        saved_pc = normalize_print_config({})
+    eff_paper = "a4" if str(paper_size or saved_pc["paper_size"]).lower() == "a4" else "letter"
+    out_pdf = PRINTABLES_OUT_DIR / f"project_{proj.id}_sleeves_{eff_paper}.pdf"
+    generate_sleeves_pdf_for_specs(specs, out_pdf, batch_title=f"Pochettes — {proj.name}", paper_size=eff_paper)
     safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in proj.name).strip("_") or f"projet_{proj.id}"
     return FileResponse(
         out_pdf,
         media_type="application/pdf",
-        filename=f"{safe_name}_pochettes.pdf",
+        filename=f"{safe_name}_sleeves_{eff_paper}.pdf",
         headers={"Cache-Control": "no-store"},
     )
 
@@ -1130,6 +1159,8 @@ def generate_project_labels(
     start_cell: int | None = Query(None),
     spares: int | None = Query(None),
     debug_grid: bool = Query(False),
+    paper_size: str | None = Query(None),
+    template: str | None = Query(None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1137,28 +1168,48 @@ def generate_project_labels(
     specs = _collect_printable_specs(db, proj)
     if not specs:
         raise HTTPException(status_code=400, detail="Cochez au moins une chanson pour générer les étiquettes PDF.")
-    sc = proj.avery_start_cell if start_cell is None else max(0, min(29, start_cell))
+    try:
+        saved_pc = normalize_print_config(json.loads(getattr(proj, "print_config_json", "{}") or "{}"))
+    except Exception:
+        saved_pc = normalize_print_config({})
+    eff_pc = dict(saved_pc)
+    if paper_size:
+        eff_pc["paper_size"] = paper_size
+    if template:
+        eff_pc["label_template"] = template
+    eff_pc = normalize_print_config(eff_pc)
+    layout = resolve_label_sheet_layout(eff_pc)
+    max_start_cell = max(0, layout["total_cells"] - 1)
+    sc = proj.avery_start_cell if start_cell is None else start_cell
+    sc = max(0, min(max_start_cell, int(sc)))
     sp_cnt = proj.avery_spares if spares is None else max(0, min(2, spares))
-    out_pdf = PRINTABLES_OUT_DIR / f"project_{proj.id}_avery5160.pdf"
+    out_pdf = PRINTABLES_OUT_DIR / f"project_{proj.id}_labels_{eff_pc['label_template']}_{eff_pc['paper_size']}.pdf"
     generate_avery_labels_pdf_v2(
         specs,
         out_pdf,
         start_cell=sc,
         spares_per_album=sp_cnt,
         debug_grid=debug_grid,
+        print_config=eff_pc,
     )
     safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in proj.name).strip("_") or f"projet_{proj.id}"
     return FileResponse(
         out_pdf,
         media_type="application/pdf",
-        filename=f"{safe_name}_etiquettes_avery5160.pdf",
+        filename=f"{safe_name}_labels_{eff_pc['label_template']}_{eff_pc['paper_size']}.pdf",
         headers={"Cache-Control": "no-store"},
     )
 
 
 @router.get("/flipper/fap")
-def get_flipper_fap(_user: User = Depends(require_flipper_permission)):
-    if find_factory_rom_path() is None:
+def get_flipper_fap(
+    purpose: str = Query("flash"),
+    user: User = Depends(require_flipper_permission),
+):
+    if purpose == "backup":
+        if user.role != "admin":
+            raise HTTPException(status_code=403, detail="Administrator access required for chip backup.")
+    elif find_factory_rom_path() is None:
         raise HTTPException(
             status_code=400,
             detail="Stock 8 MB chip backup must be uploaded in Admin → Chip Backup before flashing with Flipper Zero.",
@@ -1172,4 +1223,26 @@ def get_flipper_fap(_user: User = Depends(require_flipper_permission)):
         content=data,
         media_type="application/octet-stream",
         headers={"X-File-MD5": md5, "Content-Disposition": 'attachment; filename="u2_spi_patcher.fap"'},
+    )
+
+
+@router.get("/flipper/apps/{app_kind}")
+def get_flipper_nfc_app(
+    app_kind: str,
+    _user: User = Depends(get_current_user),
+):
+    if app_kind not in ("song_writer", "disc_reader"):
+        raise HTTPException(status_code=404, detail="Unknown Flipper NFC app")
+    fap_path = find_flipper_nfc_fap_path(app_kind)
+    if fap_path is None:
+        raise HTTPException(status_code=404, detail=f"Flipper app '{app_kind}' (.fap) not found on server")
+    data = fap_path.read_bytes()
+    md5 = hashlib.md5(data).hexdigest()
+    return Response(
+        content=data,
+        media_type="application/octet-stream",
+        headers={
+            "X-File-MD5": md5,
+            "Content-Disposition": f'attachment; filename="{fap_path.name}"',
+        },
     )

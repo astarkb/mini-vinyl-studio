@@ -1,0 +1,12 @@
+App(
+    appid="mini_brands_vinyl",
+    name="Mini Brands Reader",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="mini_brands_vinyl_app",
+    requires=["gui", "storage"],
+    stack_size=4 * 1024,
+    fap_category="NFC",
+    fap_version="1.1",
+    fap_icon="vinyl_10px.png",
+    fap_description="Scan a Mini Brands vinyl disc or custom tag to see its song",
+)

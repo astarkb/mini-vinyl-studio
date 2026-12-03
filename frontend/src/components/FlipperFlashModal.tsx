@@ -19,6 +19,11 @@ interface FlipperFlashModalProps {
     patch_sectors: number
     patch_md5: string
     is_flashed: boolean
+    tracks_custom?: Array<{
+      song_number: number
+      artist: string
+      title: string
+    }>
   } | null
   onClose: () => void
   onMarkedFlashed?: (project?: ProjectFull) => void
@@ -95,7 +100,8 @@ export const FlipperFlashModal: React.FC<FlipperFlashModalProps> = ({
           setPercent(p.percent)
           if (p.log) setLogs((prev) => [...prev, p.log!])
         },
-        lang
+        lang,
+        build.tracks_custom
       )
       setDone(true)
     } catch (err: any) {

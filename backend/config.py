@@ -79,8 +79,28 @@ def find_decoded_factory_dirs() -> list[Path]:
 
 
 def find_flipper_fap_path() -> Path | None:
-    c = FLIPPER_DATA_DIR / "u2_spi_patcher.fap"
-    return c if c.is_file() else None
+    candidates = [
+        FLIPPER_DATA_DIR / "u2_spi_patcher.fap",
+        BACKEND_DIR / "core" / "u2_spi_patcher.fap",
+    ]
+    for c in candidates:
+        if c.is_file():
+            return c
+    return None
+
+
+def find_flipper_nfc_fap_path(app_kind: str) -> Path | None:
+    fname_map = {
+        "song_writer": "mini_brands_song_writer.fap",
+        "disc_reader": "mini_brands_vinyl.fap",
+    }
+    fname = fname_map.get(app_kind)
+    if not fname:
+        return None
+    for c in (FLIPPER_DATA_DIR / fname, BACKEND_DIR / "core" / fname):
+        if c.is_file():
+            return c
+    return None
 
 
 def safe_rel_path(path: Path) -> str:

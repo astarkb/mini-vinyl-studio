@@ -1,0 +1,11 @@
+App(
+    appid="u2_spi_patcher",
+    name="U2 SPI Patcher",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="spi_patcher_app",
+    requires=["gui", "storage"],
+    stack_size=4 * 1024,
+    fap_description="Read 8MB backup & write delta patches on U2 SPI flash",
+    fap_version="1.1",
+    fap_category="GPIO",
+)

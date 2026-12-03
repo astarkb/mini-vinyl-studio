@@ -22,7 +22,11 @@ from PIL import Image
 
 MM_TO_PT = 72.0 / 25.4
 
-# US Letter: 8.5" x 11" = 215.9 mm x 279.4 mm = 612 pt x 792 pt
+# Supported paper sizes (mm)
+PAPER_SIZES_MM: dict[str, tuple[float, float]] = {
+    "letter": (215.9, 279.4),  # US Letter: 8.5" x 11"
+    "a4": (210.0, 297.0),      # ISO A4: 210 mm x 297 mm
+}
 PAGE_W_MM = 215.9
 PAGE_H_MM = 279.4
 
@@ -249,19 +253,21 @@ def draw_header_and_footer(
     footer_y_mm: float,
     page_num: int = 1,
     total_pages: int = 1,
+    page_w_mm: float = PAGE_W_MM,
+    paper_label: str = "US Letter",
 ) -> None:
-    """Draw concise French header, cut legend, 50.0 mm calibration ruler, and assembly guide."""
+    """Draw concise header, cut legend, 50.0 mm calibration ruler, and assembly guide."""
     ctx.save()
     ctx.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     ctx.set_font_size(6.8)
     ctx.set_source_rgb(0.15, 0.15, 0.15)
 
     header_y = 10.5
-    left_x = 12.0
-    leg_x = 185.0
+    left_x = 10.0 if page_w_mm < 213.0 else 12.0
+    leg_x = page_w_mm - 30.9
     page_tag = f"  •  Page {page_num}/{total_pages}" if total_pages > 1 else ""
     header_text = (
-        f"{title}{page_tag}  •  Pliée : {w_mm:.2f} × {h_mm:.2f} mm "
+        f"{title}{page_tag}  •  {paper_label}  •  Pliée : {w_mm:.2f} × {h_mm:.2f} mm "
         f"(rabats {tab_mm:.0f} mm)  •  {copies_on_page} copies  •  Imprimer à 100 %"
     )
     max_header_w_pt = mm(leg_x - left_x - 5.0)
@@ -334,13 +340,18 @@ def generate_batch_pdf(
     tab_bleed_mm: float = DEFAULT_TAB_BLEED_MM,
     dpi: int = 600,
     max_per_page: int = 6,
+    paper_size: str = "letter",
 ) -> dict:
     """
-    Generate a multi-page US Letter 1:1 PDF from a list of album items:
+    Generate a multi-page US Letter or A4 1:1 PDF from a list of album items:
       items = [{"front": ..., "back": ..., "title": ..., "count": int}, ...]
     Packs up to `max_per_page` (default 6 = 3 cols x 2 rows) per page.
     Any page with <= 3 sleeves puts them in a single top row so the bottom half of the cardstock stays reusable.
     """
+    ps_key = "a4" if str(paper_size).lower() == "a4" else "letter"
+    page_w_mm, page_h_mm = PAPER_SIZES_MM[ps_key]
+    paper_label = "A4" if ps_key == "a4" else "US Letter"
+
     # Build artwork surface cache (one per unique (front, back) pair)
     art_cache: dict[tuple[str, str], tuple[cairo.ImageSurface, float, float]] = {}
     flat_slots: list[dict] = []
@@ -363,7 +374,7 @@ def generate_batch_pdf(
     unit_h = tab_mm + 2.0 * h_mm + bleed_mm
 
     os.makedirs(os.path.dirname(os.path.abspath(output_pdf)), exist_ok=True)
-    pdf_surf = cairo.PDFSurface(output_pdf, mm(PAGE_W_MM), mm(PAGE_H_MM))
+    pdf_surf = cairo.PDFSurface(output_pdf, mm(page_w_mm), mm(page_h_mm))
     ctx = cairo.Context(pdf_surf)
 
     for page_idx, slots in enumerate(pages_slots):
@@ -379,14 +390,14 @@ def generate_batch_pdf(
         rows = math.ceil(n / cols)
 
         if cols == 2:
-            col_gap = 22.0
+            col_gap = 20.0 if ps_key == "a4" else 22.0
         elif cols == 3:
             col_gap = 10.0
         else:
             col_gap = 0.0
 
         total_grid_w = cols * unit_w + (cols - 1) * col_gap
-        margin_x = (PAGE_W_MM - total_grid_w) / 2.0
+        margin_x = (page_w_mm - total_grid_w) / 2.0
         assert margin_x >= 7.0, f"Horizontal margin too tight: {margin_x:.2f} mm"
 
         row_gap = 14.0
@@ -422,7 +433,7 @@ def generate_batch_pdf(
         page_titles = list(dict.fromkeys(s["title"] for s in slots if s["title"]))
         header_label = " / ".join(page_titles) if len(page_titles) <= 3 else batch_title
 
-        footer_y_mm = min(max_bottom_mm + 11.0, PAGE_H_MM - 11.5)
+        footer_y_mm = min(max_bottom_mm + 11.0, page_h_mm - 11.5)
         draw_header_and_footer(
             ctx,
             header_label,
@@ -433,11 +444,14 @@ def generate_batch_pdf(
             footer_y_mm,
             page_num=page_idx + 1,
             total_pages=total_pages,
+            page_w_mm=page_w_mm,
+            paper_label=paper_label,
         )
 
     pdf_surf.finish()
     return {
         "output_pdf": output_pdf,
+        "paper_size": ps_key,
         "total_copies": len(flat_slots),
         "total_pages": total_pages,
         "per_page": [len(p) for p in pages_slots],

@@ -17,6 +17,7 @@ import {
   Play,
   Plus,
   Printer,
+  Radio,
   Scissors,
   Search,
   Shield,
@@ -34,6 +35,7 @@ import {
   type ArtworkTarget,
 } from './components/ArtworkLabelModal'
 import { AuthScreen } from './components/AuthScreen'
+import { FlipperNfcAppsCard } from './components/FlipperNfcAppsCard'
 import { MemoryBar } from './components/MemoryBar'
 import { ModalDialog } from './components/ModalDialog'
 import { PrintablesPanel } from './components/PrintablesPanel'
@@ -102,6 +104,7 @@ export function App() {
   const [trimLibSong, setTrimLibSong] = useState<LibrarySong | null>(null)
   const [liveDeltaBytes, setLiveDeltaBytes] = useState(0)
   const [artworkTarget, setArtworkTarget] = useState<ArtworkTarget | null>(null)
+  const [nfcAppsModalOpen, setNfcAppsModalOpen] = useState(false)
 
   const checkAuth = async () => {
     setAuthLoading(true)
@@ -762,13 +765,23 @@ export function App() {
                   </button>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={createNewProject}
-                className="px-3.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <FolderPlus className="w-3.5 h-3.5" /> {t('New vinyl project', 'Nouveau projet vinyle')}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setNfcAppsModalOpen(true)}
+                  className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-100 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Radio className="w-3.5 h-3.5 text-amber-400" />
+                  {t('Flipper NFC Apps', 'Apps NFC Flipper')}
+                </button>
+                <button
+                  type="button"
+                  onClick={createNewProject}
+                  className="px-3.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <FolderPlus className="w-3.5 h-3.5" /> {t('New vinyl project', 'Nouveau projet vinyle')}
+                </button>
+              </div>
             </section>
 
             {/* Section 1: Add & Manage Custom Songs (#46+) */}
@@ -777,7 +790,7 @@ export function App() {
                 <div>
                   <h2 className="text-base font-semibold text-zinc-100 flex items-center gap-2">
                     <Music className="w-4 h-4 text-amber-400" />
-                    {t('My custom songs (#46+)', 'Mes chansons personnalisées (#46+)')}
+                    {t('Custom songs (#46+)', 'Chansons personnalisées (#46+)')}
                   </h2>
                   <p className="text-xs text-zinc-400 mt-0.5">
                     {t(
@@ -979,19 +992,19 @@ export function App() {
               )}
             </section>
 
-            {/* Section 2: 45 Locked Factory Songs */}
+            {/* Section 2: 45 Built-in Factory Songs */}
             <section className="rounded-2xl bg-[#15171c] border border-zinc-800 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-base font-semibold text-zinc-100 flex items-center gap-2">
-                    <Lock className="w-4 h-4 text-zinc-400" />
-                    {t('Factory library (45 locked songs on chip)', "Bibliothèque d'origine (45 chansons verrouillées sur la puce)")}
+                    <Disc3 className="w-4 h-4 text-amber-400" />
+                    {t('Factory songs (#1–#45)', "Chansons d'origine (#1–#45)")}
                   </h2>
                   <p className="text-xs text-zinc-400 mt-0.5">
-                    {t('Check', 'Cochez')} <strong>{t('Print', 'Imprimer')}</strong>{' '}
+                    {t('Enable', 'Activez')} <strong>{t('Print', 'Imprimer')}</strong>{' '}
                     {t(
-                      'to include its sleeve and sticker in the printable PDFs.',
-                      'pour inclure sa pochette et son collant dans les PDF imprimables.'
+                      'on the right of any song to include its sleeve and sticker in the printable PDFs.',
+                      'à droite d’une chanson pour inclure sa pochette et son collant dans les PDF imprimables.'
                     )}
                   </p>
                 </div>
@@ -1013,110 +1026,83 @@ export function App() {
                       checked={onlyCheckedFactory}
                       onChange={(e) => setOnlyCheckedFactory(e.target.checked)}
                     />
-                    {t('Selected only', 'Sélectionnées seulement')}
+                    {t('Printed only', 'À imprimer seulement')}
                   </label>
                 </div>
               </div>
 
-              <div className="overflow-x-auto rounded-xl border border-zinc-800">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-[#191c22] border-b border-zinc-800 text-zinc-400">
-                      <th className="py-2.5 px-3 font-medium">{t('Print', 'Imprimer')}</th>
-                      <th className="py-2.5 px-2 font-medium w-12">#</th>
-                      <th className="py-2.5 px-2 font-medium w-12">{t('Audio', 'Audio')}</th>
-                      <th className="py-2.5 px-3 font-medium">{t('Song & Artist', 'Chanson & Artiste')}</th>
-                      <th className="py-2.5 px-3 font-medium hidden sm:table-cell">{t('Details / Option', 'Détails / Option')}</th>
-                      <th className="py-2.5 px-3 font-medium text-right">{t('Sleeve & Label', 'Pochette & Collant')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-800/60 bg-[#0e0f12]">
-                    {filteredFactory.map((s) => {
-                      const fp = project.factory_prints[String(s.number)]
-                      const printChecked = Boolean(fp?.print_checked)
-                      const printCopies = fp?.print_copies || 1
-                      const vo = s.version_options
-                      const selectedVariant: FactoryVersionKey | null = vo
-                        ? ((project.factory_overrides?.[String(s.number)] as FactoryVersionKey | undefined) ||
-                            vo.factory_version)
-                        : null
-                      const isOverridden = Boolean(vo && selectedVariant && selectedVariant !== vo.factory_version)
-                      const pKey = `factory-${s.number}-${selectedVariant || 'orig'}`
-                      const playSrc =
-                        isOverridden && selectedVariant
-                          ? `/api/factory/songs/${s.number}/audio?variant=${selectedVariant}`
-                          : `/api/factory/songs/${s.number}/audio`
+              {filteredFactory.length === 0 ? (
+                <div className="py-8 text-center text-xs text-zinc-500 border border-dashed border-zinc-800 rounded-xl">
+                  {t('No matching factory songs.', "Aucune chanson d'origine correspondante.")}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {filteredFactory.map((s) => {
+                    const fp = project.factory_prints[String(s.number)]
+                    const printChecked = Boolean(fp?.print_checked)
+                    const printCopies = fp?.print_copies || 1
+                    const vo = s.version_options
+                    const selectedVariant: FactoryVersionKey | null = vo
+                      ? ((project.factory_overrides?.[String(s.number)] as FactoryVersionKey | undefined) ||
+                          vo.factory_version)
+                      : null
+                    const isOverridden = Boolean(vo && selectedVariant && selectedVariant !== vo.factory_version)
+                    const pKey = `factory-${s.number}-${selectedVariant || 'orig'}`
+                    const playSrc =
+                      isOverridden && selectedVariant
+                        ? `/api/factory/songs/${s.number}/audio?variant=${selectedVariant}`
+                        : `/api/factory/songs/${s.number}/audio`
 
-                      const handleSelectVariant = (variant: FactoryVersionKey) => {
-                        if (!vo) return
-                        const nextOverrides: Record<string, string> = { ...(project.factory_overrides || {}) }
-                        if (variant === vo.factory_version) {
-                          delete nextOverrides[String(s.number)]
-                        } else {
-                          nextOverrides[String(s.number)] = variant
-                        }
-                        patchProject({ factory_overrides: nextOverrides })
+                    const handleSelectVariant = (variant: FactoryVersionKey) => {
+                      if (!vo) return
+                      const nextOverrides: Record<string, string> = { ...(project.factory_overrides || {}) }
+                      if (variant === vo.factory_version) {
+                        delete nextOverrides[String(s.number)]
+                      } else {
+                        nextOverrides[String(s.number)] = variant
                       }
+                      patchProject({ factory_overrides: nextOverrides })
+                    }
 
-                      return (
-                        <tr key={s.number} className="hover:bg-zinc-900/50">
-                          <td className="py-2.5 px-3">
-                            <div className="flex items-center gap-2">
-                              <input
-                                type="checkbox"
-                                aria-label={t(`Print sleeve and label for ${s.title}`, `Imprimer pochette et collant pour ${s.title}`)}
-                                checked={printChecked}
-                                onChange={(e) => toggleFactoryPrint(s.number, e.target.checked, printCopies)}
-                              />
-                              {printChecked && (
-                                <QuantityStepper
-                                  compact
-                                  value={printCopies}
-                                  min={1}
-                                  max={20}
-                                  ariaLabel={t(`Number of copies to print for ${s.title}`, `Nombre de copies à imprimer pour ${s.title}`)}
-                                  onChange={(nextCopies) => toggleFactoryPrint(s.number, true, nextCopies)}
-                                />
-                              )}
+                    return (
+                      <div
+                        key={s.number}
+                        className="p-3.5 rounded-xl bg-[#0e0f12] border border-zinc-800 hover:border-zinc-700 flex flex-col md:flex-row md:items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => togglePlay(pKey, playSrc)}
+                            aria-label={`${t('Play', 'Écouter')} ${s.title}`}
+                            className="w-9 h-9 rounded-full bg-zinc-800 hover:bg-amber-500 hover:text-zinc-950 text-zinc-200 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                          >
+                            {playingKey === pKey ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+                          </button>
+
+                          <img
+                            src={`/api/factory/songs/${s.number}/cover/front?v=${s.cover_updated_ts}`}
+                            alt=""
+                            onClick={
+                              user.role === 'admin'
+                                ? () => setArtworkTarget(factoryToArtworkTarget(s))
+                                : undefined
+                            }
+                            className={`w-11 h-11 rounded-lg object-cover border border-zinc-700 shrink-0 ${
+                              user.role === 'admin' ? 'cursor-pointer' : ''
+                            }`}
+                          />
+
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 border border-zinc-700">
+                                #{String(s.number).padStart(2, '0')} (0x{s.hex})
+                              </span>
+                              <span className="text-sm font-semibold text-zinc-100 truncate">{s.title}</span>
                             </div>
-                          </td>
-                          <td className="py-2.5 px-2 font-mono text-zinc-400">
-                            <div>{String(s.number).padStart(2, '0')}</div>
-                            <div className="text-[10px] text-zinc-600">0x{s.hex}</div>
-                          </td>
-                          <td className="py-2.5 px-2">
-                            <button
-                              type="button"
-                              onClick={() => togglePlay(pKey, playSrc)}
-                              aria-label={`${t('Play', 'Écouter')} ${s.title}`}
-                              className="w-8 h-8 rounded-full bg-zinc-800 hover:bg-amber-500 hover:text-zinc-950 text-zinc-200 flex items-center justify-center transition-colors cursor-pointer"
-                            >
-                              {playingKey === pKey ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
-                            </button>
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <div className="flex items-center gap-2.5">
-                              <img
-                                src={`/api/factory/songs/${s.number}/cover/front?v=${s.cover_updated_ts}`}
-                                alt=""
-                                onClick={
-                                  user.role === 'admin'
-                                    ? () => setArtworkTarget(factoryToArtworkTarget(s))
-                                    : undefined
-                                }
-                                className={`w-9 h-9 rounded-md object-cover border border-zinc-800 shrink-0 ${
-                                  user.role === 'admin' ? 'cursor-pointer' : ''
-                                }`}
-                              />
-                              <div className="min-w-0">
-                                <div className="font-semibold text-zinc-100 truncate">{s.title}</div>
-                                <div className="text-[11px] text-zinc-400 truncate">{s.artist}</div>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-3 hidden sm:table-cell">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-[11px] text-zinc-400">{formatBytes(s.size_bytes)}</span>
+                            <div className="text-xs text-zinc-400 flex flex-wrap items-center gap-1.5 mt-0.5">
+                              <span className="truncate">{s.artist}</span>
+                              <span>•</span>
+                              <span>{formatBytes(s.size_bytes)}</span>
                               <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">
                                 {s.rarity}
                               </span>
@@ -1179,25 +1165,47 @@ export function App() {
                                 </div>
                               </div>
                             )}
-                          </td>
-                          <td className="py-2.5 px-3 text-right">
-                            {user.role === 'admin' && (
-                              <button
-                                type="button"
-                                onClick={() => setArtworkTarget(factoryToArtworkTarget(s))}
-                                className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
-                              >
-                                <Palette className="w-3.5 h-3.5 text-amber-400" />
-                                {s.has_front_cover ? t('Edit', 'Modifier') : t('Artwork', 'Pochette')}
-                              </button>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {user.role === 'admin' && (
+                            <button
+                              type="button"
+                              onClick={() => setArtworkTarget(factoryToArtworkTarget(s))}
+                              className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Palette className="w-3.5 h-3.5 text-amber-400" />
+                              {t('Sleeve / Label', 'Pochette / Collant')}
+                            </button>
+                          )}
+
+                          <div className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#15171c] border border-zinc-800 text-xs">
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={printChecked}
+                                onChange={(e) => toggleFactoryPrint(s.number, e.target.checked, printCopies)}
+                              />
+                              <span className="text-zinc-300">{t('Print', 'Imprimer')}</span>
+                            </label>
+                            {printChecked && (
+                              <QuantityStepper
+                                compact
+                                value={printCopies}
+                                min={1}
+                                max={20}
+                                ariaLabel={t(`Copies to print for ${s.title}`, `Copies à imprimer pour ${s.title}`)}
+                                onChange={(nextCopies) => toggleFactoryPrint(s.number, true, nextCopies)}
+                              />
                             )}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
             </section>
           </div>
         )}
@@ -1233,6 +1241,12 @@ export function App() {
             onUpdateAvery={(startCell, spares) =>
               patchProject({ avery_start_cell: startCell, avery_spares: spares })
             }
+            onUpdatePrintConfig={(nextConfig, nextStartCell) =>
+              patchProject({
+                print_config: nextConfig,
+                ...(nextStartCell !== undefined ? { avery_start_cell: nextStartCell } : {}),
+              })
+            }
             onEditFactoryArt={(s) => setArtworkTarget(factoryToArtworkTarget(s))}
             onEditCustomArt={(cs) => setArtworkTarget(customToArtworkTarget(project.id, cs))}
             onToggleFactoryPrint={toggleFactoryPrint}
@@ -1254,6 +1268,10 @@ export function App() {
                   }
                 : undefined
             }
+            onSystemRomUpdated={() => {
+              reloadFactorySongs().catch(() => {})
+              if (projectRef.current) selectProject(projectRef.current.id).catch(() => {})
+            }}
           />
         )}
 
@@ -1434,6 +1452,26 @@ export function App() {
             </button>
           </div>
         </div>
+      </ModalDialog>
+
+      <ModalDialog
+        open={nfcAppsModalOpen}
+        title={t('Install Flipper Zero NFC Apps', 'Installer les applications NFC Flipper Zero')}
+        subtitle={t(
+          'Write and read Mini Brands Vinyl discs or magic NTAG213 tags right from your Flipper Zero',
+          'Écrivez et lisez des disques Mini Brands Vinyl ou tags NTAG213 directement avec votre Flipper Zero'
+        )}
+        onClose={() => setNfcAppsModalOpen(false)}
+        maxWidthClass="w-[min(94vw,760px)]"
+      >
+        <FlipperNfcAppsCard
+          projectName={project?.name}
+          customSongs={(project?.custom_songs || []).map((cs) => ({
+            song_number: cs.song_number,
+            artist: cs.artist,
+            title: cs.title,
+          }))}
+        />
       </ModalDialog>
 
       <ModalDialog

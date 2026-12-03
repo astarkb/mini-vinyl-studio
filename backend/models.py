@@ -85,6 +85,7 @@ class Project(Base):
     factory_prints_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
     avery_start_cell: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     avery_spares: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    print_config_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
     last_flashed_build_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)

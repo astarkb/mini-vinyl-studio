@@ -22,6 +22,7 @@ def _run_sqlite_migrations() -> None:
     migrations = [
         ("custom_songs", "library_song_id", "INTEGER"),
         ("projects", "factory_overrides_json", "TEXT NOT NULL DEFAULT '{}'"),
+        ("projects", "print_config_json", "TEXT NOT NULL DEFAULT '{}'"),
     ]
     with engine.begin() as conn:
         for table, col, ddl in migrations:

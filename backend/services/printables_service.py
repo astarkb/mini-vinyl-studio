@@ -734,6 +734,7 @@ def _draw_sticker_spec(
     cy_mm: float,
     diameter_mm: float = lp.DEFAULT_DIAMETER_MM,
     bleed_mm: float = lp.DEFAULT_BLEED_MM,
+    show_cut_guides: bool = True,
 ) -> None:
     r_cut = diameter_mm / 2.0
     r_bleed = r_cut + bleed_mm
@@ -767,29 +768,30 @@ def _draw_sticker_spec(
         )
     ctx.restore()
 
-    # Fine cut circle at exact diameter_mm
-    ctx.save()
-    if is_dark_edge:
-        ctx.set_source_rgba(0.82, 0.82, 0.82, 0.55)
-    else:
-        ctx.set_source_rgba(0.32, 0.32, 0.32, 0.50)
-    ctx.set_line_width(0.24)
-    ctx.arc(0, 0, lp.mm(r_cut), 0, 2 * math.pi)
-    ctx.stroke()
-    ctx.restore()
+    if show_cut_guides:
+        # Fine cut circle at exact diameter_mm
+        ctx.save()
+        if is_dark_edge:
+            ctx.set_source_rgba(0.82, 0.82, 0.82, 0.55)
+        else:
+            ctx.set_source_rgba(0.32, 0.32, 0.32, 0.50)
+        ctx.set_line_width(0.24)
+        ctx.arc(0, 0, lp.mm(r_cut), 0, 2 * math.pi)
+        ctx.stroke()
+        ctx.restore()
 
-    # 4 external alignment ticks (N/S/E/W)
-    ctx.save()
-    ctx.set_source_rgb(0.10, 0.10, 0.10)
-    ctx.set_line_width(0.35)
-    t0 = r_bleed + 0.30
-    t1 = r_bleed + 1.25
-    for ang in (0.0, math.pi / 2.0, math.pi, 3.0 * math.pi / 2.0):
-        c, s = math.cos(ang), math.sin(ang)
-        ctx.move_to(lp.mm(t0 * c), lp.mm(t0 * s))
-        ctx.line_to(lp.mm(t1 * c), lp.mm(t1 * s))
-    ctx.stroke()
-    ctx.restore()
+        # 4 external alignment ticks (N/S/E/W)
+        ctx.save()
+        ctx.set_source_rgb(0.10, 0.10, 0.10)
+        ctx.set_line_width(0.35)
+        t0 = r_bleed + 0.30
+        t1 = r_bleed + 1.25
+        for ang in (0.0, math.pi / 2.0, math.pi, 3.0 * math.pi / 2.0):
+            c, s = math.cos(ang), math.sin(ang)
+            ctx.move_to(lp.mm(t0 * c), lp.mm(t0 * s))
+            ctx.line_to(lp.mm(t1 * c), lp.mm(t1 * s))
+        ctx.stroke()
+        ctx.restore()
 
     ctx.restore()
 
@@ -861,21 +863,295 @@ def render_label_preview_png(spec: dict[str, Any], vinyl_colour: str = "black") 
     return out.getvalue()
 
 
+PAPER_SIZES_MM: dict[str, tuple[float, float]] = {
+    "letter": (215.9, 279.4),
+    "a4": (210.0, 297.0),
+}
+
+LABEL_TEMPLATE_IDS: tuple[str, ...] = ("full_sheet", "avery_5160", "avery_l7160", "custom")
+
+DEFAULT_CUSTOM_SHEET: dict[str, Any] = {
+    "cols": 3,
+    "rows": 10,
+    "label_w_mm": 66.7,
+    "label_h_mm": 25.4,
+    "margin_left_mm": 4.8,
+    "margin_top_mm": 12.7,
+    "gap_h_mm": 3.2,
+    "gap_v_mm": 0.0,
+}
+
+
+def _clamp_float(val: Any, lo: float, hi: float, default: float) -> float:
+    try:
+        num = float(val)
+        if not math.isfinite(num):
+            return default
+        return round(max(lo, min(hi, num)), 2)
+    except (TypeError, ValueError):
+        return default
+
+
+def _clamp_int(val: Any, lo: int, hi: int, default: int) -> int:
+    try:
+        return max(lo, min(hi, int(val)))
+    except (TypeError, ValueError):
+        return default
+
+
+def normalize_print_config(raw: dict[str, Any] | None) -> dict[str, Any]:
+    """Normalize persisted project print settings (paper size, label sheet template, custom geometry, offsets)."""
+    src = raw if isinstance(raw, dict) else {}
+    paper_size = "a4" if str(src.get("paper_size", "letter")).lower() == "a4" else "letter"
+    raw_tpl = str(src.get("label_template", "avery_5160")).lower()
+    label_template = raw_tpl if raw_tpl in LABEL_TEMPLATE_IDS else "avery_5160"
+    offset_x_mm = _clamp_float(src.get("offset_x_mm"), -10.0, 10.0, 0.0)
+    offset_y_mm = _clamp_float(src.get("offset_y_mm"), -10.0, 10.0, 0.0)
+    show_cut_guides = bool(src.get("show_cut_guides", True))
+
+    raw_custom = src.get("custom") if isinstance(src.get("custom"), dict) else {}
+    custom = {
+        "cols": _clamp_int(raw_custom.get("cols"), 1, 12, DEFAULT_CUSTOM_SHEET["cols"]),
+        "rows": _clamp_int(raw_custom.get("rows"), 1, 20, DEFAULT_CUSTOM_SHEET["rows"]),
+        "label_w_mm": _clamp_float(raw_custom.get("label_w_mm"), 14.0, 200.0, DEFAULT_CUSTOM_SHEET["label_w_mm"]),
+        "label_h_mm": _clamp_float(raw_custom.get("label_h_mm"), 14.0, 260.0, DEFAULT_CUSTOM_SHEET["label_h_mm"]),
+        "margin_left_mm": _clamp_float(raw_custom.get("margin_left_mm"), 0.0, 50.0, DEFAULT_CUSTOM_SHEET["margin_left_mm"]),
+        "margin_top_mm": _clamp_float(raw_custom.get("margin_top_mm"), 0.0, 50.0, DEFAULT_CUSTOM_SHEET["margin_top_mm"]),
+        "gap_h_mm": _clamp_float(raw_custom.get("gap_h_mm"), 0.0, 30.0, DEFAULT_CUSTOM_SHEET["gap_h_mm"]),
+        "gap_v_mm": _clamp_float(raw_custom.get("gap_v_mm"), 0.0, 30.0, DEFAULT_CUSTOM_SHEET["gap_v_mm"]),
+    }
+    return {
+        "paper_size": paper_size,
+        "label_template": label_template,
+        "offset_x_mm": offset_x_mm,
+        "offset_y_mm": offset_y_mm,
+        "show_cut_guides": show_cut_guides,
+        "custom": custom,
+    }
+
+
+def resolve_label_sheet_layout(print_config: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Compute exact page dimensions, cell grid, and per-cell sticker packing for any supported label template."""
+    cfg = normalize_print_config(print_config)
+    paper_size = cfg["paper_size"]
+    tpl = cfg["label_template"]
+    page_w_mm, page_h_mm = PAPER_SIZES_MM[paper_size]
+    paper_label = "A4" if paper_size == "a4" else "US Letter"
+
+    if tpl == "avery_5160":
+        cols, rows = 3, 10
+        margin_left, margin_top = lp.AVERY_LEFT_MARGIN_MM, lp.AVERY_TOP_MARGIN_MM
+        cell_w, cell_h = lp.AVERY_LABEL_W_MM, lp.AVERY_LABEL_H_MM
+        gap_h, gap_v = lp.AVERY_H_GAP_MM, lp.AVERY_V_GAP_MM
+        per_cell_cols, per_cell_rows = 3, 1
+        sticker_pitch_x, sticker_pitch_y = lp.DEFAULT_PITCH_X_MM, 0.0
+        template_name = "Avery 5160 (3×10)"
+        is_full_sheet = False
+    elif tpl == "avery_l7160":
+        cols, rows = 3, 7
+        margin_left, margin_top = 7.25, 15.15
+        cell_w, cell_h = 63.5, 38.1
+        gap_h, gap_v = 2.5, 0.0
+        per_cell_cols, per_cell_rows = 3, 1
+        sticker_pitch_x, sticker_pitch_y = 19.2, 0.0
+        template_name = "Avery L7160 (3×7)"
+        is_full_sheet = False
+    elif tpl == "full_sheet":
+        if paper_size == "a4":
+            cols, rows = 9, 13
+            margin_left, margin_top = 10.0, 16.0
+            cell_w, cell_h = 21.11, 20.38
+        else:
+            cols, rows = 9, 12
+            margin_left, margin_top = 12.95, 16.7
+            cell_w, cell_h = 21.11, 20.5
+        gap_h, gap_v = 0.0, 0.0
+        per_cell_cols, per_cell_rows = 1, 1
+        sticker_pitch_x, sticker_pitch_y = 0.0, 0.0
+        template_name = f"Full Sheet ({paper_label} {cols}×{rows})"
+        is_full_sheet = True
+    else:
+        c = cfg["custom"]
+        cols, rows = c["cols"], c["rows"]
+        margin_left, margin_top = c["margin_left_mm"], c["margin_top_mm"]
+        cell_w, cell_h = c["label_w_mm"], c["label_h_mm"]
+        gap_h, gap_v = c["gap_h_mm"], c["gap_v_mm"]
+        min_pitch = 19.0
+        per_cell_cols = 1 if cell_w < 38.0 else max(1, int((cell_w - 3.5) // min_pitch))
+        per_cell_rows = 1 if cell_h < 38.0 else max(1, int((cell_h - 3.5) // min_pitch))
+        sticker_pitch_x = min(20.0, (cell_w - 17.5) / (per_cell_cols - 1)) if per_cell_cols > 1 else 0.0
+        sticker_pitch_y = min(20.0, (cell_h - 17.5) / (per_cell_rows - 1)) if per_cell_rows > 1 else 0.0
+        template_name = f"Custom ({cols}×{rows}, {cell_w:.1f}×{cell_h:.1f} mm)"
+        is_full_sheet = False
+
+    return {
+        "paper_size": paper_size,
+        "paper_label": paper_label,
+        "page_w_mm": page_w_mm,
+        "page_h_mm": page_h_mm,
+        "template_id": tpl,
+        "template_name": template_name,
+        "is_full_sheet": is_full_sheet,
+        "cols": cols,
+        "rows": rows,
+        "total_cells": cols * rows,
+        "margin_left_mm": margin_left,
+        "margin_top_mm": margin_top,
+        "cell_w_mm": cell_w,
+        "cell_h_mm": cell_h,
+        "gap_h_mm": gap_h,
+        "gap_v_mm": gap_v,
+        "pitch_x_mm": cell_w + gap_h,
+        "pitch_y_mm": cell_h + gap_v,
+        "per_cell_cols": per_cell_cols,
+        "per_cell_rows": per_cell_rows,
+        "per_cell": per_cell_cols * per_cell_rows,
+        "sticker_pitch_x_mm": sticker_pitch_x,
+        "sticker_pitch_y_mm": sticker_pitch_y,
+        "offset_x_mm": cfg["offset_x_mm"],
+        "offset_y_mm": cfg["offset_y_mm"],
+        "show_cut_guides": cfg["show_cut_guides"],
+    }
+
+
+def _draw_sheet_debug_grid(
+    ctx: cairo.Context,
+    layout: dict[str, Any],
+    offset_cell: int,
+    used_count: int,
+) -> None:
+    """Draw diagnostic overlay showing all label cell boundaries for the active sheet layout."""
+    ctx.save()
+    ox = layout["offset_x_mm"]
+    oy = layout["offset_y_mm"]
+    w = layout["cell_w_mm"]
+    h = layout["cell_h_mm"]
+    cr = min(1.5, w / 4.0, h / 4.0)
+    used_end = offset_cell + used_count
+
+    for r in range(layout["rows"]):
+        for c in range(layout["cols"]):
+            idx = r * layout["cols"] + c
+            x = layout["margin_left_mm"] + c * layout["pitch_x_mm"] + ox
+            y = layout["margin_top_mm"] + r * layout["pitch_y_mm"] + oy
+            if offset_cell <= idx < used_end:
+                ctx.set_source_rgba(0.0, 0.58, 0.85, 0.65)
+                ctx.set_dash([])
+                ctx.set_line_width(0.45)
+            else:
+                ctx.set_source_rgba(0.65, 0.65, 0.65, 0.45)
+                ctx.set_dash([2.0, 2.0])
+                ctx.set_line_width(0.30)
+            ctx.new_path()
+            ctx.arc(lp.mm(x + w - cr), lp.mm(y + cr), lp.mm(cr), -math.pi / 2, 0)
+            ctx.arc(lp.mm(x + w - cr), lp.mm(y + h - cr), lp.mm(cr), 0, math.pi / 2)
+            ctx.arc(lp.mm(x + cr), lp.mm(y + h - cr), lp.mm(cr), math.pi / 2, math.pi)
+            ctx.arc(lp.mm(x + cr), lp.mm(y + cr), lp.mm(cr), math.pi, 3 * math.pi / 2)
+            ctx.close_path()
+            ctx.stroke()
+    ctx.restore()
+
+
+def _draw_sheet_margin_guides(
+    ctx: cairo.Context,
+    layout: dict[str, Any],
+    diameter_mm: float,
+    total_stickers: int,
+    base_count: int,
+    used_labels: int,
+    page_num: int = 1,
+    total_pages: int = 1,
+) -> None:
+    """Draw concise header, 50.0 mm calibration ruler, and footer inside the top/bottom page margins."""
+    ctx.save()
+    page_w = layout["page_w_mm"]
+    page_h = layout["page_h_mm"]
+    left_x = max(5.0, min(12.0, layout["margin_left_mm"] if layout["margin_left_mm"] >= 4.5 else 6.0))
+    top_y = max(5.2, min(7.2, layout["margin_top_mm"] * 0.54)) if layout["margin_top_mm"] >= 8.0 else 5.5
+    bot_y = page_h - 5.5
+
+    spares = max(0, total_stickers - base_count)
+    spare_txt = f" ({base_count} + {spares} spares)" if spares > 0 else ""
+    page_tag = f"  •  Page {page_num}/{total_pages}" if total_pages > 1 else ""
+    off_txt = ""
+    if abs(layout["offset_x_mm"]) > 0.01 or abs(layout["offset_y_mm"]) > 0.01:
+        off_txt = f"  •  Offset ({layout['offset_x_mm']:+.1f}, {layout['offset_y_mm']:+.1f} mm)"
+
+    lp.set_font(ctx, "Sans", 6.2, bold=True)
+    ctx.set_source_rgb(0.15, 0.15, 0.15)
+    header = (
+        f"Vinyl Labels Ø {diameter_mm:.1f} mm  •  {layout['template_name']} ({layout['paper_label']}){page_tag}  •  "
+        f"{total_stickers} stickers{spare_txt}{off_txt}  •  Print 100%"
+    )
+    rx = page_w - left_x - 54.5
+    max_hdr_w = lp.mm(rx - left_x - 4.0)
+    ext = ctx.text_extents(header)
+    if ext.width > max_hdr_w and ext.width > 0:
+        lp.set_font(ctx, "Sans", max(4.5, 6.2 * (max_hdr_w / ext.width)), bold=True)
+    ctx.move_to(lp.mm(left_x), lp.mm(top_y))
+    ctx.show_text(header)
+
+    # 50.0 mm calibration ruler on the right side of the top margin
+    ry = max(4.8, top_y - 0.5)
+    ctx.set_source_rgb(0.12, 0.12, 0.12)
+    ctx.set_line_width(0.45)
+    ctx.new_path()
+    ctx.move_to(lp.mm(rx), lp.mm(ry))
+    ctx.line_to(lp.mm(rx + 50.0), lp.mm(ry))
+    ctx.stroke()
+
+    lp.set_font(ctx, "Sans", 4.6, bold=False)
+    for d in range(0, 51, 5):
+        th = 1.5 if d % 10 == 0 else 0.85
+        ctx.new_path()
+        ctx.move_to(lp.mm(rx + d), lp.mm(ry - th))
+        ctx.line_to(lp.mm(rx + d), lp.mm(ry + 0.4))
+        ctx.stroke()
+        if d % 10 == 0:
+            lbl = f"{d}" if d < 50 else "50 mm"
+            ctx.move_to(lp.mm(rx + d - 0.8), lp.mm(ry + 2.2))
+            ctx.show_text(lbl)
+
+    # Bottom footer inside bottom margin
+    lp.set_font(ctx, "Sans", 5.6, bold=False)
+    ctx.set_source_rgb(0.28, 0.28, 0.28)
+    unused = max(0, layout["total_cells"] - used_labels)
+    if layout["is_full_sheet"]:
+        footer = (
+            f"1:1 scale: verify 50.0 mm ruler at top right.  "
+            f"Cut along the fine circle (Ø {diameter_mm:.1f} mm) or center a 9/16\" punch on the 4 crosshairs."
+        )
+    else:
+        footer = (
+            f"1:1 scale: verify 50.0 mm ruler at top right.  "
+            f"Cut along the fine circle (Ø {diameter_mm:.1f} mm) or center a 9/16\" punch on the 4 crosshairs.  "
+            f"{unused} unused cell(s) remain blank."
+        )
+    ctx.move_to(lp.mm(left_x), lp.mm(bot_y))
+    ctx.show_text(footer)
+    ctx.restore()
+
+
 def generate_avery_labels_pdf_v2(
     specs: list[dict[str, Any]],
     output_pdf: Path,
     start_cell: int = 0,
     spares_per_album: int = 0,
-    per_label: int = 3,
+    per_label: int | None = None,
     diameter_mm: float = lp.DEFAULT_DIAMETER_MM,
     bleed_mm: float = lp.DEFAULT_BLEED_MM,
     debug_grid: bool = False,
+    print_config: dict[str, Any] | None = None,
 ) -> dict:
     """
-    Generate multi-page 1:1 US Letter Avery 5160 PDF with arbitrary start_cell (0..29) on page 1
-    and support for both handcrafted presets and parametric/cover-art vinyl center labels.
+    Generate multi-page 1:1 US Letter or A4 vinyl label PDF supporting Full-Sheet sticker paper,
+    Avery 5160 (Letter), Avery L7160 (A4), and Custom sheets with start_cell reuse & X/Y printer offset.
     """
-    start_cell = max(0, min(29, int(start_cell)))
+    layout = resolve_label_sheet_layout(print_config)
+    max_cells_page = layout["total_cells"]
+    start_cell = max(0, min(max_cells_page - 1, int(start_cell)))
+    eff_per_cell = max(1, int(per_label)) if per_label is not None else layout["per_cell"]
+
     cells: list[list[dict[str, Any]]] = []
     overflow_spares: list[dict[str, Any]] = []
     base_count = 0
@@ -884,23 +1160,22 @@ def generate_avery_labels_pdf_v2(
         cnt = max(1, int(item.get("count", 1)))
         base_count += cnt
         total_for_album = cnt + max(0, int(spares_per_album))
-        full_cells = total_for_album // per_label
-        rem = total_for_album % per_label
+        full_cells = total_for_album // eff_per_cell
+        rem = total_for_album % eff_per_cell
         for _ in range(full_cells):
-            cells.append([item] * per_label)
+            cells.append([item] * eff_per_cell)
         if rem > 0:
-            if full_cells == 0:
+            if full_cells == 0 or eff_per_cell == 1:
                 cells.append([item] * rem)
             else:
                 overflow_spares.extend([item] * rem)
 
-    for i in range(0, len(overflow_spares), per_label):
-        cells.append(overflow_spares[i : i + per_label])
+    for i in range(0, len(overflow_spares), eff_per_cell):
+        cells.append(overflow_spares[i : i + eff_per_cell])
 
     if not cells:
         raise ValueError("Aucune chanson sélectionnée pour les étiquettes.")
 
-    max_cells_page = lp.AVERY_ROWS * lp.AVERY_COLS  # 30
     # Split cells across pages accounting for start_cell offset on page 1
     pages: list[tuple[int, list[list[dict[str, Any]]]]] = []
     first_cap = max_cells_page - start_cell
@@ -911,8 +1186,17 @@ def generate_avery_labels_pdf_v2(
         rem_cells = rem_cells[max_cells_page:]
 
     output_pdf.parent.mkdir(parents=True, exist_ok=True)
-    pdf_surf = cairo.PDFSurface(str(output_pdf), lp.mm(lp.PAGE_W_MM), lp.mm(lp.PAGE_H_MM))
+    pdf_surf = cairo.PDFSurface(str(output_pdf), lp.mm(layout["page_w_mm"]), lp.mm(layout["page_h_mm"]))
     ctx = cairo.Context(pdf_surf)
+
+    p_cols = layout["per_cell_cols"]
+    p_rows = layout["per_cell_rows"]
+    s_px = layout["sticker_pitch_x_mm"]
+    s_py = layout["sticker_pitch_y_mm"]
+    ox = layout["offset_x_mm"]
+    oy = layout["offset_y_mm"]
+    show_guides = layout["show_cut_guides"]
+    total_pages = len(pages)
 
     for p_idx, (offset_cell, p_cells) in enumerate(pages):
         if p_idx > 0:
@@ -921,43 +1205,66 @@ def generate_avery_labels_pdf_v2(
         ctx.paint()
 
         if debug_grid:
-            lp.draw_debug_avery_grid(ctx, offset_cell + len(p_cells))
+            _draw_sheet_debug_grid(ctx, layout, offset_cell, len(p_cells))
 
         for local_i, cell_specs in enumerate(p_cells):
             cell_idx = offset_cell + local_i
-            row = cell_idx // lp.AVERY_COLS
-            col = cell_idx % lp.AVERY_COLS
-            lx, ly, lw, lh = lp.avery_cell_rect(row, col)
-            cx_cell = lx + lw / 2.0
-            cy_cell = ly + lh / 2.0
+            row = cell_idx // layout["cols"]
+            col = cell_idx % layout["cols"]
+            lx = layout["margin_left_mm"] + col * layout["pitch_x_mm"] + ox
+            ly = layout["margin_top_mm"] + row * layout["pitch_y_mm"] + oy
+            cx_cell = lx + layout["cell_w_mm"] / 2.0
+            cy_cell = ly + layout["cell_h_mm"] / 2.0
 
             n = len(cell_specs)
-            if n == 1:
-                offsets = [0.0]
-            elif n == 2:
-                offsets = [-lp.DEFAULT_PITCH_X_MM / 2.0, lp.DEFAULT_PITCH_X_MM / 2.0]
+            if p_rows == 1:
+                if n == 1:
+                    coords = [(0.0, 0.0)]
+                else:
+                    coords = [((i - (n - 1) / 2.0) * s_px, 0.0) for i in range(n)]
             else:
-                offsets = [(i - (n - 1) / 2.0) * lp.DEFAULT_PITCH_X_MM for i in range(n)]
+                used_rows = math.ceil(n / p_cols)
+                coords = []
+                for idx_in_cell in range(n):
+                    sr = idx_in_cell // p_cols
+                    sc = idx_in_cell % p_cols
+                    row_items = min(p_cols, n - sr * p_cols)
+                    dx = (sc - (row_items - 1) / 2.0) * s_px if row_items > 1 else 0.0
+                    dy = (sr - (used_rows - 1) / 2.0) * s_py if used_rows > 1 else 0.0
+                    coords.append((dx, dy))
 
-            for dx, sp_item in zip(offsets, cell_specs):
-                _draw_sticker_spec(ctx, sp_item, cx_cell + dx, cy_cell, diameter_mm=diameter_mm, bleed_mm=bleed_mm)
+            for (dx, dy), sp_item in zip(coords, cell_specs):
+                _draw_sticker_spec(
+                    ctx,
+                    sp_item,
+                    cx_cell + dx,
+                    cy_cell + dy,
+                    diameter_mm=diameter_mm,
+                    bleed_mm=bleed_mm,
+                    show_cut_guides=show_guides,
+                )
 
         page_stickers = sum(len(c) for c in p_cells)
-        lp.draw_margin_guides(
+        _draw_sheet_margin_guides(
             ctx,
+            layout=layout,
             diameter_mm=diameter_mm,
             total_stickers=page_stickers,
             base_count=min(base_count, page_stickers),
             used_labels=offset_cell + len(p_cells),
+            page_num=p_idx + 1,
+            total_pages=total_pages,
         )
 
     pdf_surf.finish()
     total_stickers = sum(len(c) for c in cells)
     return {
         "output_pdf": str(output_pdf),
-        "total_pages": len(pages),
+        "paper_size": layout["paper_size"],
+        "template_id": layout["template_id"],
+        "total_pages": total_pages,
         "total_stickers": total_stickers,
-        "avery_cells_used": len(cells),
+        "cells_used": len(cells),
         "start_cell": start_cell,
     }
 
@@ -967,8 +1274,9 @@ def generate_sleeves_pdf_for_specs(
     output_pdf: Path,
     batch_title: str = "Mini Vinyl Sleeves",
     cache_dir: Path | None = None,
+    paper_size: str = "letter",
 ) -> dict:
-    """Generate 1:1 US Letter sleeves PDF, auto-generating back covers (or placeholder front) as needed."""
+    """Generate 1:1 US Letter or A4 sleeves PDF, auto-generating back covers (or placeholder front) as needed."""
     if not specs:
         raise ValueError("Aucune chanson sélectionnée pour les pochettes.")
     cdir = cache_dir or (PRINTABLES_OUT_DIR / "auto_cache")
@@ -1009,4 +1317,5 @@ def generate_sleeves_pdf_for_specs(
         output_pdf=str(output_pdf),
         batch_title=batch_title,
         dpi=600,
+        paper_size=paper_size,
     )
