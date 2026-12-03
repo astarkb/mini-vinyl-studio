@@ -5,7 +5,7 @@ An unofficial, self-hosted web application compatible with **ZURU Mini Brands Vi
 - **Factory Songs (`#1–#45`)**: browse, preview, and customize artwork/labels for all 45 built-in tracks, plus optional alternative/uncensored overrides.
 - **Custom Songs (`#46+`)**: upload local audio files or import from YouTube / YouTube Music via `yt-dlp`, trim clips with a live waveform editor, and preview authentic encoded player audio.
 - **Personal Song Library**: save imported tracks, artwork, and trim points to reuse across multiple vinyl projects.
-- **SPI Flash ROM Builder (8 MB / 16 MB)**: real-time flash memory gauge supporting both the stock 8 MB chip and 16 MB upgrades, generating full ROMs and minimal sector-diff patches.
+- **SPI Flash ROM Builder (8 MB / 16 MB)**: real-time flash memory gauge supporting the stock 8 MB chip and 16 MB upgrades *(16 MB support is not yet tested on hardware, but should be soon)*, generating full ROMs and minimal sector-diff patches.
 - **1:1 Printables (PDF)**: generate print-ready mini vinyl sleeves (front + back) and round vinyl center labels in **US Letter or A4** (Full-Sheet sticker paper, Avery 5160, Avery L7160, or Custom label sheets) with custom artwork or built-in label presets.
 - **Direct Flipper Zero Integration (Web Serial)**:
   - Read and pull your stock 8 MB SPI chip backup (`u2_dump_original.bin`) directly over USB.
@@ -53,13 +53,6 @@ On the main PCB (`77794-V1.2`), locate the **8-pin SOIC-8 (208-mil) chip labeled
 
 ![Annotated Mini Brands Vinyl PCB showing U2 SPI flash chip to desolder](./docs/images/pcb_u2_annotated.jpg)
 
-> **Why desolder `U2` instead of clipping in-circuit?**  
-> Powering `3.3V` on `U2` while it is still soldered to the board also powers up the `U1` (`TRSF1602C`) audio MCU, which immediately drives `CS`, `SCK`, and `MOSI` on the shared SPI bus and corrupts transfers. Desolder `U2` (using hot air or low-melt solder) and place it in a 208-mil SOIC-8 test socket/breakout adapter.
->
-> **Tip (Socket Mod / 16 MB Upgrade)**: You can solder 8 thin wires (e.g. 30 AWG Kynar) from the `U2` pads on the PCB to a miniature 8-pin socket tucked beside the gearbox so you can re-flash or swap in a **16 MB** chip (`W25Q128JV` or `EN25QH128A`, SOIC-8 208-mil) without soldering again:
-
-![U2 pads wired to an external 8-pin socket](./docs/images/u2_breakout_wiring.jpg)
-
 ### 3. Flipper Zero ↔ `U2` SPI Flash Pinout
 
 Note the circular **Pin 1 dimple** on `U2` (marked in green on the PCB photo above). Looking down at the top of the `U2` SOIC-8 package with the Pin 1 dot at the top-left:
@@ -96,7 +89,7 @@ Note the circular **Pin 1 dimple** on `U2` (marked in green on the PCB photo abo
 2. **Build & Flash Custom Songs**:
    - Add custom songs (`#46+`) in **Vinyl Studio**, adjust trim points if desired, then open **ROM & Export** and click **Build ROM**.
    - Click **Flash Flipper** → **Connect Flipper & send**, then press **OK** on the Flipper to erase/program only the modified 4 KB sectors and verify them bit-for-bit.
-   - Solder `U2` back onto the player PCB (matching the **Pin 1** corner toward `SW2`/`R7`!) or plug it into your 8-pin socket, then reconnect the battery.
+   - Solder `U2` back onto the player PCB (matching the **Pin 1** orientation shown in the PCB photo above!), then reconnect the battery.
 3. **Program & Read Vinyl Discs / Magic Tags via NFC**:
    - Click **Flipper NFC Apps** in **Vinyl Studio** (or scroll to **Flipper Zero NFC Disc Apps** in **ROM & Export**).
    - Click **Install Write Song App** (`Mini Brands Writer`) and/or **Install Read Song App** (`Mini Brands Reader`).
