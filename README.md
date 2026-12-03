@@ -97,6 +97,10 @@ Note the circular **Pin 1 dimple** on `U2` (marked in green on the PCB photo abo
      - **Mini Brands Writer**: pick a song from the list and hold a UID-changeable ("magic") NTAG213 tag (UID ending `41 89`) or an original Mini Brands vinyl disc to the back of the Flipper to write the song number to page 7.
      - **Mini Brands Reader**: hold any vinyl disc or tag to the back of the Flipper to instantly see its song number, title, and artist.
 
+> **Don't have a Flipper Zero? (Untested alternatives)**
+> - **SPI ROM Programmer**: Instead of a Flipper Zero, you can use a standard 3.3V SPI flash programmer (such as a 3.3V CH341A, XGecu T48/TL866, or similar 25-series programmer) to read your `u2_dump_original.bin` backup and flash the full `.bin` ROM image downloaded from **ROM & Export**. *(Not tested by the author.)*
+> - **Smartphone NFC (Android / iPhone)**: Instead of a Flipper Zero, it should also be possible to write new song data (`00 00 00 <song_hex>` on NTAG213 page 7) to Mini Brands vinyl discs using an NFC-capable phone — **Android** (with an app supporting raw NTAG213 / MIFARE Ultralight page writes such as *NFC Tools* or *MIFARE++ Ultralight*), and potentially **iPhone** (with an iOS app that exposes raw CoreNFC NTAG213 page write commands). *(Not tested.)*
+
 ---
 
 ## Configuration (Environment Variables)
